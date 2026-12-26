@@ -334,6 +334,59 @@ test("a saved scouting choice reopens and produces a reusable station project", 
   await expect(aperture).toHaveValue("85.42", { timeout: 45_000 });
 });
 
+test("map and keyboard placement share one recoverable station draft", async ({
+  page,
+}) => {
+  const event = JSON.parse(await readFile("events/berlin.json", "utf8"));
+  const site = { ...event.reference, name: "A" };
+  await page.goto("/");
+  await page.locator("#event-file").setInputFiles({
+    name: "placement.project.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        ...event,
+        terrain: "ldem_16.lbl",
+        stations: [site],
+        active_station: "A",
+      }),
+    ),
+  });
+  const add = page.locator("#add-station");
+  await add.click({ timeout: 45_000 });
+  const form = page.locator("#station-edit");
+  const proposed = page.locator('.station-pin[title="B"]');
+  await page.locator("#map").click({ position: { x: 300, y: 240 } });
+  await expect(proposed).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(proposed).toHaveCount(0);
+  await add.press("Enter");
+  await form.getByLabel(/Latitude/).fill("52.321");
+  await form.getByLabel(/Longitude/).fill("13.16");
+  const attempts = [];
+  await page.route("/plan", async (route) => {
+    attempts.push(route.request().postDataJSON().stations.at(-1));
+    await route.fulfill({ status: 422, body: "Terrain unavailable" });
+  });
+  await form.getByLabel(/Longitude/).press("Enter");
+  await expect(page.locator("#edit-status")).toContainText(
+    "Terrain unavailable",
+  );
+  await expect(proposed).toBeVisible();
+  await form.getByLabel(/Aperture height/).fill("83.25");
+  await form.getByRole("button", { name: "Apply" }).click();
+  await expect(page.locator("#edit-status")).toContainText(
+    "Terrain unavailable",
+  );
+  const position = { name: "B", latitude: 52.321, longitude: 13.16 };
+  expect(attempts).toEqual([
+    position,
+    { ...position, height: 83.25, height_source: "manual" },
+  ]);
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator("#station-heading")).toHaveText("Station A");
+});
+
 test("cancel a failed station drag and restore the issued selection", async ({
   page,
 }) => {

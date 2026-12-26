@@ -9,7 +9,7 @@ import numpy as np
 from astropy import units as u
 from matplotlib import get_data_path
 
-from .campaign import issued_project
+from .campaign import issued_project, station_code
 from .comparison import comparison_figure
 from .contact_table import contact_table, station_contacts
 from .figures import station_labels, stations_outermost_first
@@ -239,6 +239,11 @@ def prediction_view(campaign, *, editable=False):
             dict(site, height_source=height_source_label(site)) for site in sites
         ],
         "labels": labels,
+        "next_station": next(
+            code for code in map(station_code, range(64)) if code not in labels.values()
+        )
+        if editable and len(sites) < 64
+        else None,
         "event": campaign.get("issued_project")
         or (issued_project(campaign) if inputs.get("event") else None),
         "active": active_station_name,
@@ -282,6 +287,7 @@ def render_report(
         map_fields = (
             "stations",
             "labels",
+            "next_station",
             "active",
             "transect",
             "guide",

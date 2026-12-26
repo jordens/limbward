@@ -1,11 +1,10 @@
 /* exported highlightTerrainContact */
-const report = document.getElementById("report");
-function highlightTerrainContact() {
+function highlightTerrainContact(report) {
   const index = report.querySelector('.contact-time[aria-pressed="true"]')
     ?.dataset.contact;
-  const mark = document.getElementById("inspect-terrain-" + index);
+  const mark = report.querySelector("#inspect-terrain-" + index);
   mark?.classList.add("selected");
-  const readout = document.getElementById("crest-coordinate");
+  const readout = report.querySelector("#crest-coordinate");
   if (readout) readout.textContent = mark?.dataset.label || "";
 }
 
@@ -25,6 +24,7 @@ document.addEventListener("click", (event) => {
     const selected = document.querySelector('[data-utc][aria-pressed="true"]');
     clock.value = selected?.dataset.utc || clock.defaultValue;
   }
+  const report = document.getElementById("report");
   report
     .querySelectorAll('[id^="inspect-"].selected')
     .forEach((mark) => mark.classList.remove("selected"));
@@ -34,5 +34,5 @@ document.addEventListener("click", (event) => {
         .getElementById("inspect-" + panel + "-" + index)
         ?.classList.add("selected");
   }
-  highlightTerrainContact();
+  highlightTerrainContact(report);
 });

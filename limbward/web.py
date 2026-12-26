@@ -249,7 +249,7 @@ def project_input(errors=PROJECT_ERRORS):
     except URLError as error:
         abort(502, description=str(error))
     except HeightUnavailable as error:
-        abort(422, description=str(error))
+        abort(422, description=f"{error} Enter the WGS84 aperture height in metres.")
     except errors as error:
         abort(400, description=str(error))
 

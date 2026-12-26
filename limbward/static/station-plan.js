@@ -30,7 +30,7 @@ export function projectState(event) {
 
 export function editedAperture(site, latitude, longitude, height) {
   const moved = latitude !== site.latitude || longitude !== site.longitude;
-  if (!moved && height === site.height) return null;
+  if (site.latitude != null && !moved && height === site.height) return null;
   const draft = { ...site, latitude, longitude, height };
   if (moved) delete draft.mapped_surface;
   if (height !== site.height) draft.height_source = "manual";
@@ -54,18 +54,6 @@ export function withStation(event, station) {
     active_station: station.name,
     station_count: stations.length,
   };
-}
-
-export function placeStation(event, { lat, lng }) {
-  const names = new Set(event.stations.map((site) => site.name));
-  for (let i = 0; i < 64; i++) {
-    const prefix = Math.floor(i / 26);
-    const name =
-      (prefix ? String.fromCharCode(64 + prefix) : "") +
-      String.fromCharCode(65 + (i % 26));
-    if (!names.has(name))
-      return withStation(event, { name, latitude: lat, longitude: lng });
-  }
 }
 
 export function withoutStation(event, name) {

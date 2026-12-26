@@ -436,14 +436,15 @@ function showRoadCoverage() {
 }
 
 function drawStationPin(site) {
+  const code = labels[site.name] ?? site.name;
   const existing = stationPins.get(site.name);
   if (existing) {
     existing.setLatLng(stationPoint(site));
-    existing.getElement().querySelector("b").textContent = labels[site.name];
+    existing.getElement().querySelector("b").textContent = code;
     return;
   }
   const label = document.createElement("b");
-  label.textContent = labels[site.name];
+  label.textContent = code;
   const icon = L.divIcon({
     className: "station-pin",
     html: label,
@@ -560,19 +561,24 @@ function highlightStation(name = active) {
       group.setAttribute("aria-current", "true");
     else group.removeAttribute("aria-current");
   }
-  for (const [station, pin] of stationPins)
+  for (const [station, pin] of stationPins) {
+    pin.setZIndexOffset(station === name ? 1000 : 0);
     pin.getElement().classList.toggle("active", station === name);
+  }
 }
 
 function showStationPosition(site, pan = false) {
-  showStationSightline(site);
   const point = stationPoint(site);
-  stationPins.get(site.name).setLatLng(point);
+  drawStationPin(site);
   if (pan) map.panInside(point, { padding: [20, 20], animate: false });
   const row = [...coordinates.rows].find(
     (row) => row.dataset.station === site.name,
   );
-  updateApertureRow(row, site);
+  if (row) {
+    showStationSightline(site);
+    updateApertureRow(row, site);
+  } else sightLayer.clearLayers();
+  highlightStation(site.name);
 }
 
 function drawStations() {

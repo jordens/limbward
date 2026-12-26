@@ -261,7 +261,7 @@ footer p {
   font-size: 0.9rem;
 }
 #station-edit input {
-  width: 12ch;
+  width: 16ch;
   text-align: right;
 }
 #plan-exports {
@@ -282,10 +282,6 @@ footer p {
   color: #242d29;
   border-radius: 4px;
   padding: 0.3rem 0.5rem;
-}
-#station-map-tools button[aria-pressed="true"] {
-  background: #244e46;
-  color: white;
 }
 #map.placing {
   cursor: crosshair;
