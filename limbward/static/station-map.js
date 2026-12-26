@@ -1,19 +1,28 @@
-/* global L, addStationLayers, nearestLongitude, fileSlug, downloadFile, stationKml, saveProject, downloadProject */
+/* global L, addStationLayers, nearestLongitude, trackIndex, referenceMarker, fileSlug, downloadFile, stationKml, saveProject, downloadProject */
 
-const initial = JSON.parse(document.getElementById("map-data").textContent);
-const { roads, editable } = initial;
-let { stations, labels, active, event: eventPlan } = initial;
-const fixedStation = !editable && active != null;
-const map = L.map("map", { scrollWheelZoom: true, maxZoom: 22 });
-function localPoint(lat, lon) {
-  const origin = eventPlan?.reference.longitude ?? stations[0].longitude;
+let currentView = JSON.parse(document.getElementById("map-data").textContent);
+const {
+  roads,
+  editable,
+  road_extent: box,
+  road_error,
+  epoch: initialEpoch,
+} = currentView;
+const fixedStation = !editable && currentView.active != null;
+const map = L.map("map", { maxZoom: 22 });
+const origin =
+  currentView.event?.reference.longitude ?? currentView.stations[0].longitude;
+function localPoint([lat, lon]) {
   return [lat, nearestLongitude(lon, origin)];
 }
 function stationPoint(site) {
-  return localPoint(site.latitude, site.longitude);
+  return localPoint([site.latitude, site.longitude]);
 }
 function fitStations() {
-  map.fitBounds(stations.map(stationPoint), { padding: [35, 25], maxZoom: 17 });
+  map.fitBounds(currentView.stations.map(stationPoint), {
+    padding: [35, 25],
+    maxZoom: 17,
+  });
 }
 fitStations();
 const tools = L.control({ position: "topleft" });
@@ -26,32 +35,30 @@ tools.onAdd = () => {
 };
 tools.addTo(map);
 L.control.scale({ imperial: false }).addTo(map);
-addStationLayers(map, initial);
+addStationLayers(map, currentView);
 
 const stationPins = new Map();
 const placementAxis = L.layerGroup().addTo(map);
-let { transect, guide } = initial;
 function drawPlacementAxis() {
+  const { transect, guide } = currentView;
   placementAxis.clearLayers();
-  document.querySelector("#station-line-key").hidden =
-    !transect || !guide?.station_parallels?.length;
-  if (!transect) return;
+  document.querySelector("#station-line-key").hidden = !guide;
+  const key = document.getElementById("scan-key");
+  key.hidden = !guide?.scan;
   const style = { color: "#476760", weight: 2, interactive: false };
-  const points = guide
-    ? guide.points.map((point) => localPoint(...point))
-    : transect.map(stationPoint);
+  if (!guide) {
+    if (transect)
+      L.polyline(transect.map(stationPoint), style).addTo(placementAxis);
+    return;
+  }
+  const { offsets, band, scan } = guide;
+  const points = guide.points.map(localPoint);
   L.polyline(points, style).addTo(placementAxis);
-  if (guide?.origin)
-    L.circleMarker(localPoint(...guide.origin), {
-      radius: 5,
-      color: "#263d37",
-      weight: 2,
-      fillColor: "white",
-      fillOpacity: 1,
-    })
+  if (guide.origin)
+    referenceMarker(localPoint(guide.origin))
       .addTo(placementAxis)
       .bindTooltip("Campaign origin · 0 m");
-  const zeroIndex = guide?.offsets.indexOf(0) ?? -1;
+  const zeroIndex = offsets.indexOf(0);
   if (zeroIndex >= 0) {
     L.circleMarker(points[zeroIndex], {
       radius: 3,
@@ -68,183 +75,155 @@ function drawPlacementAxis() {
         className: "track-time",
       });
   }
-  if (guide?.band.length) {
-    const [a, b] = guide.band.map((m) => guide.offsets.indexOf(m));
+  if (band.length) {
+    const [a, b] = band.map((m) => offsets.indexOf(m));
     L.polyline(points.slice(a, b + 1), {
       ...style,
       weight: 4,
       opacity: 0.6,
     }).addTo(placementAxis);
   }
-  for (const line of guide?.station_parallels ?? [])
-    L.polyline(
-      line.map((p) => localPoint(...p)),
-      { color: "#476760", weight: 1.5, dashArray: "6 4", interactive: false },
-    ).addTo(placementAxis);
-  const scan = guide?.scan;
-  const key = document.getElementById("scan-key");
-  key.hidden = !scan;
-  if (scan) {
-    const path = scan.points.map(([lat, lon]) => localPoint(lat, lon));
-    const projected = path.map((p) => map.project(p, 18));
-    L.polyline(path, {
-      interactive: false,
-      smoothFactor: 0,
-      opacity: 1,
-      color: "white",
-      weight: 4,
+  for (const line of guide.station_parallels)
+    L.polyline(line.map(localPoint), {
+      ...style,
+      weight: 1.5,
+      dashArray: "6 4",
     }).addTo(placementAxis);
-    L.polyline(path, {
-      color: "#802568",
-      className: "limb-scan",
-      smoothFactor: 0,
-      weight: 2.4,
-      opacity: 1,
-    })
-      .addTo(placementAxis)
-      .bindTooltip("", { sticky: true })
-      .on("mousemove", ({ target, latlng }) => {
-        const pointer = map.project(latlng, 18);
-        let best = Infinity,
-          seconds;
-        for (let i = 1; i < path.length; i++) {
-          const a = projected[i - 1],
-            b = projected[i];
-          const p = L.LineUtil.closestPointOnSegment(pointer, a, b);
-          const distance = p.distanceTo(pointer);
-          if (distance < best) {
-            best = distance;
-            const fraction = a.distanceTo(p) / (a.distanceTo(b) || 1);
-            seconds =
-              scan.points[i - 1][2] +
-              fraction * (scan.points[i][2] - scan.points[i - 1][2]);
-          }
-        }
-        const utc = new Date(
-          Date.parse(scan.epoch) + Math.round(seconds * 10) * 100,
-        );
-        target.setTooltipContent(
-          utc.toISOString().slice(0, 21).replace("T", " ") + " UTC",
-        );
-      });
-    const direction = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][
-      Math.round(scan.dark_bearing / 45) % 8
-    ];
-    key.textContent =
-      "Plum line · lunar limb scan at " +
-      scan.height_m.toFixed(2) +
-      " m WGS84 · occulted toward " +
-      direction;
-  }
+  if (!scan) return;
+  const path = scan.points.map(localPoint);
+  const nearest = trackIndex(map, path);
+  L.polyline(path, {
+    interactive: false,
+    smoothFactor: 0,
+    opacity: 1,
+    color: "white",
+    weight: 4,
+  }).addTo(placementAxis);
+  L.polyline(path, {
+    color: "#802568",
+    className: "limb-scan",
+    smoothFactor: 0,
+    weight: 2.4,
+    opacity: 1,
+  })
+    .addTo(placementAxis)
+    .bindTooltip("", { sticky: true })
+    .on("mousemove", ({ target, latlng }) => {
+      const index = nearest(latlng);
+      const i = Math.floor(index);
+      const start = scan.points[i][2],
+        end = scan.points[i + 1]?.[2] ?? start;
+      const seconds = start + (end - start) * (index - i);
+      const utc = new Date(
+        Date.parse(scan.epoch) + Math.round(seconds * 10) * 100,
+      );
+      target.setTooltipContent(
+        `Scan here · ${utc.toISOString().slice(0, 21).replace("T", " ")} UTC`,
+      );
+    });
+  const direction = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][
+    Math.round(scan.dark_bearing / 45) % 8
+  ];
+  key.textContent = `Plum line · lunar limb scan at ${scan.height_m.toFixed(2)} m WGS84 · occulted toward ${direction}. Use the timeline for station contacts.`;
 }
-drawPlacementAxis();
 
 const sightLayer = L.layerGroup().addTo(map);
 const corridorLayer = L.layerGroup().addTo(map);
 const tickLayer = L.layerGroup().addTo(map);
-let corridor;
-function drawTimes() {
-  tickLayer.clearLayers();
-  if (!corridor) return;
-  const nodes = corridor.nodes;
-  const inset = L.point(38, 28);
-  const bounds = L.bounds(inset, map.getSize().subtract(inset));
-  const segments = [];
-  for (let i = 1; i < nodes.length; i++) {
-    const a = map.latLngToContainerPoint(nodes[i - 1].centre);
-    const b = map.latLngToContainerPoint(nodes[i].centre);
-    const length = a.distanceTo(b);
-    if (!length) continue;
-    const clipped = L.LineUtil.clipSegment(a, b, bounds);
-    if (!clipped) continue;
-    const start = Date.parse(nodes[i - 1].epoch),
-      end = Date.parse(nodes[i].epoch);
-    const [p, q] = clipped;
-    segments.push({
-      p,
-      q,
-      start: start + ((end - start) * a.distanceTo(p)) / length,
-      end: start + ((end - start) * a.distanceTo(q)) / length,
-    });
-  }
-  if (!segments.length) return;
-  const first = segments[0],
-    last = segments.at(-1);
-  const endpoints = [
-    [first.p, first.start],
-    [last.q, last.end],
-  ];
-  const epoch = Date.parse(initial.epoch);
-  const crossing = segments.find(
-    (s) => s.start <= epoch && epoch <= s.end && s.end > s.start,
-  );
-  let labels;
-  if (crossing) {
-    const { p, q, start, end } = crossing;
-    const zero = p.add(
-      q.subtract(p).multiplyBy((epoch - start) / (end - start)),
-    );
-    const other =
-      zero.distanceTo(first.p) >= zero.distanceTo(last.q)
-        ? endpoints[0]
-        : endpoints[1];
-    labels = [[zero, epoch]];
-    if (zero.distanceTo(other[0]) >= 140 && Math.abs(other[1] - epoch) >= 1000)
-      labels.push(other);
-  } else if (
-    last.end - first.start >= 30000 &&
-    first.p.distanceTo(last.q) >= 200
-  ) {
-    // Two separated clocks show direction and pace at regional scale.
-    labels = endpoints;
-  } else {
-    const longest = segments.reduce((a, b) =>
-      a.end - a.start >= b.end - b.start ? a : b,
-    );
-    labels = [
-      [longest.p.add(longest.q).divideBy(2), (longest.start + longest.end) / 2],
-    ];
-  }
-  for (const [pixel, t] of labels) {
-    const point = map.containerPointToLatLng(pixel);
-    const circle = L.circleMarker(point, {
-      radius: 2,
-      color: "#305f78",
-      interactive: false,
-    }).addTo(tickLayer);
-    const seconds = (t - epoch) / 1000;
-    const label =
-      seconds === 0
-        ? "0"
-        : (seconds > 0 ? "+" : "−") +
-          (Math.abs(seconds) < 1
-            ? Number(Math.abs(seconds).toPrecision(1))
-            : Math.round(Math.abs(seconds)));
-    circle.bindTooltip(label + " s", {
+function timeMark({ point, time }, epoch) {
+  const seconds = (time - epoch) / 1000;
+  const magnitude = Math.abs(seconds);
+  const number =
+    magnitude < 1 ? Number(magnitude.toPrecision(1)) : Math.round(magnitude);
+  const sign = seconds < 0 ? "−" : seconds > 0 ? "+" : "";
+  L.circleMarker(map.containerPointToLatLng(point), {
+    radius: 2,
+    color: "#305f78",
+    interactive: false,
+  })
+    .addTo(tickLayer)
+    .bindTooltip(`${sign}${number} s`, {
       permanent: true,
       direction: "top",
       className: "track-time",
     });
+}
+
+function visibleSegments(nodes) {
+  const inset = L.point(38, 28);
+  const bounds = L.bounds(inset, map.getSize().subtract(inset));
+  const track = nodes.map((n) => ({
+    point: map.latLngToContainerPoint(localPoint(n.centre)),
+    time: Date.parse(n.epoch),
+  }));
+  const segments = [];
+  for (let i = 1; i < track.length; i++) {
+    const a = track[i - 1],
+      b = track[i];
+    const length = a.point.distanceTo(b.point);
+    if (!length) continue;
+    const clipped = L.LineUtil.clipSegment(a.point, b.point, bounds);
+    if (!clipped) continue;
+    segments.push(
+      clipped.map((point) => ({
+        point,
+        time: a.time + ((b.time - a.time) * a.point.distanceTo(point)) / length,
+      })),
+    );
+  }
+  return segments;
+}
+
+function drawTimes() {
+  tickLayer.clearLayers();
+  const segments = visibleSegments(currentView.corridor?.nodes ?? []);
+  if (!segments.length) return;
+  const epoch = Date.parse(currentView.event?.timeline_epoch ?? initialEpoch);
+  const first = segments[0][0],
+    last = segments.at(-1)[1];
+  const crossing = segments.find(
+    ([a, b]) => a.time <= epoch && epoch <= b.time && a.time < b.time,
+  );
+  if (crossing) {
+    const [a, b] = crossing;
+    const fraction = (epoch - a.time) / (b.time - a.time);
+    const zero = a.point.add(b.point.subtract(a.point).multiplyBy(fraction));
+    timeMark({ point: zero, time: epoch }, epoch);
+    const far =
+      zero.distanceTo(first.point) >= zero.distanceTo(last.point)
+        ? first
+        : last;
+    if (zero.distanceTo(far.point) >= 140 && Math.abs(far.time - epoch) >= 1000)
+      timeMark(far, epoch);
+  } else if (
+    last.time - first.time >= 30000 &&
+    first.point.distanceTo(last.point) >= 200
+  ) {
+    // Two separated clocks show direction and pace at regional scale.
+    timeMark(first, epoch);
+    timeMark(last, epoch);
+  } else {
+    const duration = ([a, b]) => b.time - a.time;
+    const [a, b] = segments.reduce((x, y) =>
+      duration(x) >= duration(y) ? x : y,
+    );
+    timeMark(
+      { point: a.point.add(b.point).divideBy(2), time: (a.time + b.time) / 2 },
+      epoch,
+    );
   }
 }
-function drawCorridor(value) {
-  corridor = value?.nodes.length ? value : null;
+function drawCorridor() {
+  const { nodes, reason, minimum_crossings } = currentView.corridor ?? {};
   corridorLayer.clearLayers();
-  document.querySelector("#track-key").hidden = !corridor;
-  document.querySelector("#corridor-status").textContent = value?.reason
-    ? "Regional graze limit unavailable. " + value.reason
+  document.querySelector("#track-key").hidden = !nodes?.length;
+  document.querySelector("#corridor-status").textContent = reason
+    ? "Regional graze limit unavailable. " + reason
     : "";
-  if (corridor) {
-    const nodes = value.nodes.map((n) => ({
-      ...n,
-      centre: localPoint(...n.centre),
-      low: localPoint(...n.low),
-      high: localPoint(...n.high),
-    }));
-    corridor = { ...value, nodes };
+  if (nodes?.length) {
     const outline = [
-      ...nodes.map((n) => n.low),
-      ...nodes.map((n) => n.high).reverse(),
+      ...nodes.map((n) => localPoint(n.low)),
+      ...nodes.map((n) => localPoint(n.high)).reverse(),
     ];
     for (const [color, weight] of [
       ["#fff", 4],
@@ -258,22 +237,20 @@ function drawCorridor(value) {
         interactive: false,
       }).addTo(corridorLayer);
     L.polyline(
-      nodes.map((n) => n.centre),
+      nodes.map((n) => localPoint(n.centre)),
       { color: "#154e85", weight: 3, dashArray: "14 5 2 5" },
     )
       .addTo(corridorLayer)
       .bindTooltip("Smooth-Moon graze limit");
     document.querySelector("#track-key span").textContent =
-      "The solid outline encloses the estimated band with at least " +
-      value.minimum_crossings +
-      " contacts from sampled cross-track cuts.";
+      `The solid outline encloses the estimated band with at least ${minimum_crossings} contacts from sampled cross-track cuts.`;
   }
   drawTimes();
 }
 map.on("moveend", drawTimes);
-drawCorridor(initial.corridor);
 
 function download(blob, suffix, site) {
+  const { stations, event: eventPlan } = currentView;
   const date = eventPlan.epoch.slice(0, 10);
   const target = fileSlug(eventPlan.title.split(" · ")[0]) || "graze";
   const centre = site
@@ -291,152 +268,131 @@ function download(blob, suffix, site) {
     `${date}_${target}_${station}${latitude}-${longitude}_${suffix}`,
   );
 }
-if (eventPlan) {
-  const kml = document.querySelector("#save-kml");
-  kml.onclick = () =>
-    download(
-      stationKml(eventPlan, stations, guide, corridor),
-      "station-map.kml",
-    );
+if (currentView.event) {
+  document.querySelector("#save-kml").onclick = () =>
+    download(stationKml(currentView), "station-map.kml");
   if (editable) {
     for (const control of document.querySelectorAll("#project-actions button"))
       control.onclick = () =>
-        saveProject(eventPlan, control.value === "save-as");
+        saveProject(currentView.event, control.value === "save-as");
   } else
     document.querySelector("#save-plan").onclick = () =>
-      downloadProject(eventPlan);
+      downloadProject(currentView.event);
 }
 
 const coordinates = document.getElementById("coordinates");
 async function selectStation(site) {
   if (coordinates.closest("table").inert) return;
   map.panInside(stationPoint(site), { padding: [20, 20], animate: false });
-  if (site.name !== active) {
+  if (site.name !== currentView.active) {
     if (editing) await editing.select(site);
     else {
-      active = site.name;
+      currentView.active = site.name;
       drawStations();
     }
   }
 }
 
 function showStationSightline(station) {
-  document.querySelector("#station-heading").textContent =
-    "Station " + station.name;
+  const { name, latitude, longitude, sightline: sight } = station;
+  document.querySelector("#station-heading").textContent = "Station " + name;
   const link = document.querySelector("#station-link");
   const links = document.querySelector("#site-views");
   const osm = document.querySelector("#osm-link");
   links.replaceChildren(link, " · ", osm);
-  link.textContent = "Directions to " + station.name + " in Google Maps";
-  link.href =
-    "https://www.google.com/maps/dir/?api=1&destination=" +
-    encodeURIComponent(station.latitude + "," + station.longitude);
-  osm.href =
-    "https://www.openstreetmap.org/?" +
-    new URLSearchParams({ mlat: station.latitude, mlon: station.longitude }) +
-    "#map=18/" +
-    station.latitude +
-    "/" +
-    station.longitude;
+  link.textContent = `Directions to ${name} in Google Maps`;
+  link.href = `https://www.google.com/maps/dir/?api=1&destination=${latitude}%2C${longitude}`;
+  osm.href = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=18/${latitude}/${longitude}`;
   sightLayer.clearLayers();
-  const sight = station.sightline;
   const note = document.querySelector("#sightline");
   note.hidden = !sight;
-  if (sight) {
-    L.polyline([stationPoint(station), localPoint(...sight.end)], {
-      color: "#3d6070",
-      weight: 3,
-      dashArray: "6 4",
-      interactive: false,
-    }).addTo(sightLayer);
-    const surface = sight.surface;
-    if (surface?.margin < 0 && surface.point) {
-      L.circleMarker(localPoint(...surface.point), {
-        radius: 5,
-        color: "#fff",
-        weight: 2,
-        fillColor: "#a33b13",
-        fillOpacity: 1,
-      })
-        .addTo(sightLayer)
-        .bindTooltip("Mapped obstruction");
-    }
-    note.textContent = surface
-      ? `Dashed sightline from the station · ${surface.margin < 0 && surface.point ? "red dot at mapped obstruction" : "mapped surface"} ${Math.abs(surface.margin).toFixed(1)}° ${surface.margin < 0 ? "above" : "below"} target at ${surface.distance} m.`
-      : "Dashed sightline from the station toward the star.";
-    const location = { lat: station.latitude, lng: station.longitude };
-    const azimuth = sight.azimuth[1].toFixed(2),
-      altitude = sight.altitude[1].toFixed(2);
-    if (eventPlan?.timeline_epoch && station.window) {
-      const middle = (station.window[0] + station.window[1]) / 2;
-      const second = Math.round(
-        Date.parse(eventPlan.timeline_epoch) / 1000 + middle,
-      );
-      if (Number.isFinite(second))
-        location.date = new Date(second * 1000)
-          .toISOString()
-          .replace(".000Z", "Z");
-    }
-    function addView(label, base, parameters) {
-      const link = document.createElement("a");
-      link.href = base + new URLSearchParams({ ...location, ...parameters });
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = label;
-      links.append(" · ", link);
-    }
-    if (Math.abs(station.latitude) <= 85) {
-      addView("Terrain horizon in PeakFinder", "https://www.peakfinder.com/?", {
-        name: "Station " + station.name,
-        azi: azimuth,
-        alt: Math.max(-25, Math.min(25, Math.round(sight.altitude[1]))),
-        fov: "62",
-        cfg: "esmr",
-        teleazi: azimuth,
-        telealt: altitude,
-        ...(Number.isFinite(station.height_above_ground_m)
-          ? { off: Math.round(station.height_above_ground_m) }
-          : {}),
-      });
-    }
-    if (location.date) {
-      addView("Finder field in Stellarium", "https://stellarium-web.org/?", {
-        az: azimuth,
-        alt: altitude,
-        fov: "4",
-        elev: station.height,
-      });
-    }
+  if (!sight) return;
+  L.polyline([stationPoint(station), localPoint(sight.end)], {
+    color: "#3d6070",
+    weight: 3,
+    dashArray: "6 4",
+    interactive: false,
+  }).addTo(sightLayer);
+  const surface = sight.surface;
+  const obstruction = surface?.margin < 0 && surface.point;
+  if (obstruction) {
+    L.circleMarker(localPoint(surface.point), {
+      radius: 5,
+      color: "#fff",
+      weight: 2,
+      fillColor: "#a33b13",
+      fillOpacity: 1,
+    })
+      .addTo(sightLayer)
+      .bindTooltip("Mapped obstruction");
+  }
+  note.textContent = surface
+    ? `Dashed sightline from the station · ${obstruction ? "red dot at mapped obstruction" : "mapped surface"} ${Math.abs(surface.margin).toFixed(1)}° ${surface.margin < 0 ? "above" : "below"} target at ${surface.distance} m.`
+    : "Dashed sightline from the station toward the star.";
+  const location = { lat: station.latitude, lng: station.longitude };
+  const azimuth = sight.azimuth[1].toFixed(2),
+    altitude = sight.altitude[1].toFixed(2);
+  const epoch = currentView.event?.timeline_epoch;
+  if (epoch && station.window) {
+    const middle = (station.window[0] + station.window[1]) / 2;
+    const second = Math.round(Date.parse(epoch) / 1000 + middle);
+    if (Number.isFinite(second))
+      location.date = new Date(second * 1000)
+        .toISOString()
+        .replace(".000Z", "Z");
+  }
+  function addView(label, base, parameters) {
+    const link = document.createElement("a");
+    link.href = base + new URLSearchParams({ ...location, ...parameters });
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label;
+    links.append(" · ", link);
+  }
+  if (Math.abs(station.latitude) <= 85) {
+    addView("Terrain horizon in PeakFinder", "https://www.peakfinder.com/?", {
+      name: "Station " + station.name,
+      azi: azimuth,
+      alt: Math.max(-25, Math.min(25, Math.round(sight.altitude[1]))),
+      fov: "62",
+      cfg: "esmr",
+      teleazi: azimuth,
+      telealt: altitude,
+      ...(Number.isFinite(station.height_above_ground_m)
+        ? { off: Math.round(station.height_above_ground_m) }
+        : {}),
+    });
+  }
+  if (location.date) {
+    addView("Finder field in Stellarium", "https://stellarium-web.org/?", {
+      az: azimuth,
+      alt: altitude,
+      fov: "4",
+      elev: station.height,
+    });
   }
 }
 
 let editing;
 function showRoadCoverage() {
   const coverage = document.querySelector("#road-coverage");
-  const box = initial.road_extent;
-  const outside = box
-    ? stations.filter(
-        (s) =>
-          s.latitude < box.ymin ||
-          s.latitude > box.ymax ||
-          s.longitude < box.xmin ||
-          s.longitude > box.xmax,
-      )
-    : [];
-  if (outside.length)
-    coverage.textContent =
-      "Outside the road extract extent: " +
+  const bounds =
+    box && L.latLngBounds([box.ymin, box.xmin], [box.ymax, box.xmax]);
+  const outside = currentView.stations.filter(
+    (s) => bounds && !bounds.contains([s.latitude, s.longitude]),
+  );
+  coverage.textContent = outside.length
+    ? "Outside the road extract extent: " +
       outside.map((s) => s.name).join(", ") +
-      ".";
-  else if (initial.road_error) coverage.textContent = initial.road_error;
-  else if (!roads && editable)
-    coverage.textContent =
-      "Downloading a field sheet also fetches roads for offline use.";
-  else coverage.textContent = "";
+      "."
+    : road_error ||
+      (!roads && editable
+        ? "Downloading a field sheet also fetches roads for offline use."
+        : "");
 }
 
 function drawStationPin(site) {
-  const code = labels[site.name] ?? site.name;
+  const code = currentView.labels[site.name] ?? site.name;
   const existing = stationPins.get(site.name);
   if (existing) {
     existing.setLatLng(stationPoint(site));
@@ -449,7 +405,6 @@ function drawStationPin(site) {
     className: "station-pin",
     html: label,
     iconSize: [32, 32],
-    iconAnchor: [16, 16],
   });
   const pin = L.marker(stationPoint(site), {
     icon,
@@ -459,7 +414,7 @@ function drawStationPin(site) {
   }).addTo(map);
   stationPins.set(site.name, pin);
   const currentSite = () =>
-    stations.find((station) => station.name === site.name);
+    currentView.stations.find((station) => station.name === site.name);
   if (fixedStation) {
     const popup = document.createElement("div");
     const heading = document.createElement("strong");
@@ -474,13 +429,13 @@ function drawStationPin(site) {
   } else pin.on("click", () => selectStation(currentSite()));
 
   if (editing)
-    pin.on("dragend", async () => {
-      const proposed = pin.getLatLng().wrap();
-      await editing.move(currentSite(), proposed);
-    });
+    pin.on("dragend", () =>
+      editing.move(currentSite(), pin.getLatLng().wrap()),
+    );
 }
 
 function drawStationRow(site, named) {
+  const { labels, active, stations } = currentView;
   const row = coordinates.insertRow();
   row.dataset.station = site.name;
   const nameCell = row.insertCell();
@@ -490,34 +445,29 @@ function drawStationRow(site, named) {
     const link = document.createElement("a");
     link.href = "#site=" + encodeURIComponent(site.name);
     link.textContent = labels[site.name];
-    link.onclick = async (e) => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    nameCell.append(link);
+    row.onclick = async (e) => {
+      if (
+        e.target.closest("button") ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        e.altKey ||
+        (!e.target.closest("a") && !window.getSelection().isCollapsed)
+      )
+        return;
       e.preventDefault();
       await selectStation(site);
       coordinates
         .querySelector("tr[aria-current] a")
         ?.focus({ preventScroll: true });
     };
-    nameCell.append(link);
-    row.onclick = (event) => {
-      if (
-        event.target.closest("a, button") ||
-        !window.getSelection().isCollapsed ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return;
-      link.click();
-    };
   }
 
   if (named)
     row.insertCell().textContent =
       labels[site.name] === site.name ? "—" : site.name;
-  for (const name of ["offset", "latitude", "longitude", "surface", "height"])
-    row.insertCell().dataset.coordinate = name;
+  updateApertureRow(row, site);
   if (editing) {
     const cell = row.insertCell();
     cell.className = "screen-only";
@@ -530,30 +480,28 @@ function drawStationRow(site, named) {
       cell.append(remove);
     }
   }
-  updateApertureRow(row, site);
 }
 
 function updateApertureRow(row, site) {
-  row.querySelector('[data-coordinate="offset"]').textContent = Number.isFinite(
-    site.offset,
-  )
-    ? site.offset.toFixed(0)
-    : "—";
-  for (const key of ["latitude", "longitude"])
-    row.querySelector(`[data-coordinate="${key}"]`).textContent =
-      site[key].toFixed(5);
-  showTerrainHeight(
-    row.querySelector('[data-coordinate="surface"]'),
-    site.mapped_surface,
-  );
-  row.querySelector('[data-coordinate="height"]').textContent = Number.isFinite(
-    site.height,
-  )
-    ? site.height.toFixed(2)
-    : "—";
+  const surface = site.mapped_surface;
+  const values = {
+    offset: site.offset?.toFixed(0),
+    latitude: site.latitude.toFixed(5),
+    longitude: site.longitude.toFixed(5),
+    surface:
+      surface &&
+      [surface.height.toFixed(1), surface.dataset].filter(Boolean).join(" · "),
+    height: site.height?.toFixed(2),
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const cell =
+      row.querySelector(`[data-coordinate="${key}"]`) ?? row.insertCell();
+    cell.dataset.coordinate = key;
+    cell.textContent = value ?? "—";
+  }
 }
 
-function highlightStation(name = active) {
+function highlightStation(name = currentView.active) {
   for (const group of document.querySelectorAll(
     "#coordinates tr, #contacts tbody",
   )) {
@@ -582,6 +530,7 @@ function showStationPosition(site, pan = false) {
 }
 
 function drawStations() {
+  const { stations, active, labels } = currentView;
   for (const [name, pin] of stationPins) {
     if (stations.some((site) => site.name === name)) continue;
     pin.remove();
@@ -604,12 +553,6 @@ function drawStations() {
   highlightStation();
 }
 
-function showTerrainHeight(cell, surface) {
-  cell.textContent = surface
-    ? [surface.height.toFixed(1), surface.dataset].filter(Boolean).join(" · ")
-    : "—";
-}
-
 function allowStationDrag(allowed) {
   for (const pin of stationPins.values()) {
     if (allowed) pin.dragging.enable();
@@ -618,16 +561,16 @@ function allowStationDrag(allowed) {
 }
 
 function showPrediction(result) {
-  ({ stations, labels, active, event: eventPlan, transect, guide } = result);
+  currentView = result;
   drawStations();
   drawPlacementAxis();
-  drawCorridor(result.corridor);
+  drawCorridor();
 }
 
 function focusSite() {
   const request = new URLSearchParams(location.hash.slice(1)).get("site");
   if (!request) return;
-  const site = stations.find(
+  const site = currentView.stations.find(
     (point) => point.name === request || "0," + point.name === request,
   );
   if (site) {
@@ -641,7 +584,7 @@ function startStationView(controls) {
   editing = controls;
   if (editing)
     map.on("click", (event) => editing.placeOnMap(event.latlng.wrap()));
-  drawStations();
+  showPrediction(currentView);
   if (!fixedStation) {
     window.addEventListener("hashchange", focusSite);
     focusSite();
@@ -650,7 +593,8 @@ function startStationView(controls) {
 if (!editable) startStationView();
 
 export {
-  initial,
+  currentView,
+  drawStations,
   startStationView,
   showPrediction,
   download,

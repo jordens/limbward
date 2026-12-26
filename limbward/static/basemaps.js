@@ -1,9 +1,40 @@
 /* global L */
-/* exported streetLayer, aerialLayer, nearestLongitude */
+/* exported streetLayer, aerialLayer, nearestLongitude, trackIndex, referenceMarker */
 
 // Keep points in the same Leaflet world copy when a track crosses the date line.
 function nearestLongitude(longitude, reference) {
   return longitude + 360 * Math.round((reference - longitude) / 360);
+}
+
+// Fractional sample index in projected space, independent of the display zoom.
+function trackIndex(map, points) {
+  const path = points.map((p) => map.project(p, 18));
+  return (latlng) => {
+    const pointer = map.project(latlng, 18);
+    let best = Infinity,
+      index = 0;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1],
+        b = path[i];
+      const p = L.LineUtil.closestPointOnSegment(pointer, a, b);
+      const distance = p.distanceTo(pointer);
+      if (distance < best) {
+        best = distance;
+        index = i - 1 + a.distanceTo(p) / (a.distanceTo(b) || 1);
+      }
+    }
+    return index;
+  };
+}
+
+function referenceMarker(point) {
+  return L.circleMarker(point, {
+    radius: 5,
+    color: "#263d37",
+    weight: 2,
+    fillColor: "white",
+    fillOpacity: 1,
+  });
 }
 
 function streetLayer(maxZoom = 22) {

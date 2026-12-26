@@ -1,6 +1,6 @@
 /* global fetchWithProgress, highlightTerrainContact */
 
-import { initial, showPrediction } from "./station-map.js";
+import { currentView, showPrediction } from "./station-map.js";
 import { editablePlan } from "./station-plan.js";
 
 export async function postPlan(query, plan) {
@@ -18,14 +18,13 @@ export async function postPlan(query, plan) {
 const note = document.querySelector("header p");
 const credit = document.querySelector("#prediction-credit");
 const navigation = document.querySelector("#sections");
-export let currentView = {
-  ...initial,
+Object.assign(currentView, {
   note: note.textContent,
   credit: credit.textContent,
   navigation: navigation.innerHTML,
   report: document.querySelector("#report"),
-};
-const views = new Map([[initial.active, currentView]]);
+});
+const views = new Map([[currentView.active, currentView]]);
 
 export async function updateReport(plan, query) {
   const name = plan.active_station;
@@ -45,7 +44,6 @@ export async function updateReport(plan, query) {
   if (views.size > 8) views.delete(views.keys().next().value);
 
   currentView.report.replaceWith(view.report);
-  currentView = view;
   note.textContent = view.note;
   credit.textContent = view.credit;
   navigation.innerHTML = view.navigation;

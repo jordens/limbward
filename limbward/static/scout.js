@@ -1,4 +1,4 @@
-/* global L, streetLayer, aerialLayer, nearestLongitude, trackProject, projectChanged, saveProject */
+/* global L, streetLayer, aerialLayer, nearestLongitude, trackIndex, referenceMarker, trackProject, projectChanged, saveProject */
 
 const {
   event: campaign,
@@ -56,13 +56,7 @@ const marker = L.circleMarker(points[0], {
   fillOpacity: 1,
 }).addTo(map);
 const utc = (secs) => new Date(secs * 1000).toISOString().slice(11, 19);
-L.circleMarker([campaign.reference.latitude, campaign.reference.longitude], {
-  radius: 5,
-  color: "#263d37",
-  weight: 2,
-  fillColor: "white",
-  fillOpacity: 1,
-})
+referenceMarker([campaign.reference.latitude, campaign.reference.longitude])
   .addTo(map)
   .bindTooltip("Event search location");
 for (let i = 10; i < nodes.length; i += 20) {
@@ -101,36 +95,9 @@ function select(index) {
   ]);
   const date = new Date(secs * 1000).toISOString().slice(0, 10);
   document.querySelector("#loc").textContent =
-    "Selected stretch · " +
-    date +
-    " " +
-    utc(secs) +
-    " UTC · " +
-    lat.toFixed(4) +
-    "°, " +
-    marker.getLatLng().wrap().lng.toFixed(4) +
-    "° · Star alt " +
-    alt.toFixed(1) +
-    "°, az " +
-    az.toFixed(0) +
-    "°";
+    `Selected stretch · ${date} ${utc(secs)} UTC · ${lat.toFixed(4)}°, ${marker.getLatLng().wrap().lng.toFixed(4)}° · Star alt ${alt.toFixed(1)}°, az ${az.toFixed(0)}°`;
 }
-function nearest(latlng) {
-  const click = map.project(latlng);
-  let best = Infinity;
-  let index = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const start = map.project(points[i]);
-    const end = map.project(points[i + 1]);
-    const onTrack = L.LineUtil.closestPointOnSegment(click, start, end);
-    const distance = click.distanceTo(onTrack);
-    if (distance < best) {
-      best = distance;
-      index = i + start.distanceTo(onTrack) / start.distanceTo(end);
-    }
-  }
-  return index;
-}
+const nearest = trackIndex(map, points);
 const mapOrigin = campaign.array_reference ?? campaign.reference;
 map.setView([mapOrigin.latitude, mapOrigin.longitude], 9);
 select(nearest(map.getCenter()));

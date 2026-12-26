@@ -1,7 +1,7 @@
 /* global L */
 /* exported stationKml */
 
-function stationKml(event, stations, guide, corridor) {
+function stationKml({ event, stations, guide, corridor }) {
   const ns = "http://www.opengis.net/kml/2.2";
   const xml = document.implementation.createDocument(ns, "kml", null);
   function element(parent, tag, text) {
@@ -66,7 +66,7 @@ function stationKml(event, stations, guide, corridor) {
   const pins = folder("Stations");
   const bearings = folder("Stellar bearings · 200 m on the ground");
   const guides = folder("Placement guides");
-  for (const [i, site] of stations.entries()) {
+  for (const site of stations) {
     const position = [site.latitude, site.longitude];
     const source =
       site.height_source === "reference"
@@ -76,17 +76,10 @@ function stationKml(event, stations, guide, corridor) {
       pins,
       site.name,
       [
-        "Aperture height above ellipsoid: " +
-          site.height.toFixed(2) +
-          " m" +
-          (source ? " (" + source + ")" : ""),
+        `Aperture height above ellipsoid: ${site.height.toFixed(2)} m${source ? " (" + source + ")" : ""}`,
         site.window_label && "Prediction window " + site.window_label,
         site.sightline &&
-          "Star at closest approach · azimuth " +
-            site.sightline.azimuth[1].toFixed(2) +
-            "°, altitude " +
-            site.sightline.altitude[1].toFixed(2) +
-            "°",
+          `Star at closest approach · azimuth ${site.sightline.azimuth[1].toFixed(2)}°, altitude ${site.sightline.altitude[1].toFixed(2)}°`,
       ]
         .filter(Boolean)
         .join("\n"),
@@ -102,15 +95,10 @@ function stationKml(event, stations, guide, corridor) {
       if (surface?.point && surface.margin < 0)
         point(bearings, site.name + " · mapped obstruction", surface.point);
     }
-    if (guide?.station_parallels?.[i])
-      line(
-        guides,
-        site.name + " · along track",
-        guide.station_parallels[i],
-        "ff756647",
-      );
   }
-  if (guide?.points.length) {
+  if (guide) {
+    for (const [i, parallel] of guide.station_parallels.entries())
+      line(guides, stations[i].name + " · along track", parallel, "ff756647");
     line(
       guides,
       "Cross-track transect",
@@ -127,6 +115,9 @@ function stationKml(event, stations, guide, corridor) {
         guide.points.at(-1),
       );
   }
+  function sampleIndices(points) {
+    return new Set([0, Math.floor(points.length / 2), points.length - 1]);
+  }
   if (guide?.scan) {
     const scan = guide.scan;
     const group = folder("Lunar limb scan");
@@ -140,18 +131,14 @@ function stationKml(event, stations, guide, corridor) {
       "Lunar limb scan",
       scan.points.map(([lat, lon]) => [lat, lon]),
       "ff682580",
-      "Successive reception times at ellipsoidal aperture height " +
-        scan.height_m.toFixed(2) +
-        " m. Occulted toward " +
-        scan.dark_bearing.toFixed(1) +
-        "° true.",
+      `Reception time at each vertex at ${scan.height_m.toFixed(2)} m ellipsoidal height. Occulted toward ${scan.dark_bearing.toFixed(1)}° true.`,
     );
     const extra = xml.createElementNS(ns, "ExtendedData");
     mark.insertBefore(extra, mark.lastElementChild);
     const data = element(extra, "Data");
     data.setAttribute("name", "vertexUtc");
     element(data, "value", utc.join(" "));
-    for (const i of new Set([0, Math.floor(utc.length / 2), utc.length - 1])) {
+    for (const i of sampleIndices(utc)) {
       const [lat, lon] = scan.points[i];
       point(group, utc[i].slice(11, -1) + " UTC", [lat, lon], utc[i]);
     }
@@ -164,11 +151,7 @@ function stationKml(event, stations, guide, corridor) {
       "Mean-limb graze limit",
       nodes.map((n) => n.centre),
       "ff785f30",
-      "Sites where the star just grazes the smooth reference Moon. Times of closest approach run from " +
-        nodes[0].epoch +
-        " to " +
-        nodes.at(-1).epoch +
-        " along the line.",
+      `Sites where the star just grazes the smooth reference Moon. Times of closest approach run from ${nodes[0].epoch} to ${nodes.at(-1).epoch} along the line.`,
     );
     const outline = [
       ...nodes.map((n) => n.low),
@@ -180,17 +163,11 @@ function stationKml(event, stations, guide, corridor) {
       "Estimated multi-contact band",
       outline,
       "ff6b5624",
-      "Interpolated between regional transects. Minimum selected crossing count: " +
-        corridor.minimum_crossings +
-        ".",
+      `Interpolated between regional transects. Minimum selected crossing count: ${corridor.minimum_crossings}.`,
     );
     const ticks = folder("Central graze · UTC", regional);
     element(ticks, "visibility", "0");
-    for (const i of new Set([
-      0,
-      Math.floor(nodes.length / 2),
-      nodes.length - 1,
-    ])) {
+    for (const i of sampleIndices(nodes)) {
       const node = nodes[i];
       point(ticks, node.epoch.slice(11, 19) + " UTC", node.centre, node.epoch);
     }

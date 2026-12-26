@@ -2,7 +2,8 @@
 import {
   allowStationDrag,
   startStationView,
-  showPrediction,
+  currentView,
+  drawStations,
   download,
   highlightStation,
   showStationPosition,
@@ -14,7 +15,7 @@ import {
   withStation,
   withoutStation,
 } from "./station-plan.js";
-import { currentView, postPlan, updateReport } from "./station-report.js";
+import { postPlan, updateReport } from "./station-report.js";
 
 const form = document.querySelector("#station-edit");
 const { latitude, longitude, height } = form.elements;
@@ -112,7 +113,7 @@ function preview(pan = false) {
     value(height),
   );
   status.textContent = "";
-  if (!draft) showPrediction(currentView);
+  if (!draft) drawStations();
   else {
     window.addEventListener("beforeunload", warnAboutDraft);
     if (form.matches(":valid")) showStationPosition(draft, pan);
@@ -129,7 +130,7 @@ function position({ lat, lng }) {
 form.oninput = () => preview();
 form.onreset = (event) => {
   event.preventDefault();
-  showPrediction(currentView);
+  drawStations();
   controls();
 };
 document.addEventListener("keydown", (event) => {
