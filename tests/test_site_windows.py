@@ -476,6 +476,17 @@ class StationWindows(unittest.TestCase):
                 detail_view["provenance"], saved["prediction"]["provenance"]
             )
             self.assertEqual(detail_view["issued_project"], selected)
+            # Switching to West reuses issued contacts on the original campaign
+            # clock but must draw West's own sightline and stellar uncertainties.
+            west = detail_view["stations"][-1]
+            self.assertEqual(
+                west["dark"], saved["prediction"]["stations"]["West"]["dark"]
+            )
+            self.assertEqual(west["sightline"], views[1]["stations"][-1]["sightline"])
+            np.testing.assert_allclose(
+                detail_view["stellar_cut"]["sigma_m"],
+                views[1]["stellar_cut"]["sigma_m"],
+            )
             detail = session.station_terrain_map(editable_project(editor))
             self.assertEqual(
                 detail["lunar_contact_positions"], views[0]["lunar_contact_positions"]

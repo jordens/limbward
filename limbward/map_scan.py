@@ -10,8 +10,9 @@ from .geometry import shadow_track
 from .shadow import axis_angle, depth_meridians
 
 
-def scan_clock(stations, reference, normal, scan):
+def scan_clock(stations, reference, normal):
     """Campaign seconds at map centre and ground metres per scan second."""
+    scan = reference.scan
     roots = np.concatenate([np.ravel(s["dark"])[contact_indices(s)] for s in stations])
     if roots.size > 1 and np.ptp(roots) > 0:
         t = reference.timeline.time + reference.shift

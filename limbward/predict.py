@@ -1,6 +1,8 @@
 """Prepare a nominal terrain transect for an event near a known grazing limit."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 
 import numpy as np
 import spiceypy as spice
@@ -43,7 +45,7 @@ from .observations import observed_profiles
 from .provenance import prediction_provenance
 from .shadow import axis_angle, depth_meridians, sample_limb
 from .sightline import sightline
-from .station_prediction import ContactScan
+from .station_prediction import ContactScan, StationPass
 from .stations import array_sites, station_grid
 from .transect import crossing_bands
 
@@ -200,58 +202,86 @@ def placement_profile(scan, seconds, track, cross_track_scale, passage):
     return timeline.time, relief, timeline.depth, relief / scale
 
 
-class SynopticTracks:
+def synoptic_tracks(stations, active, mean_angle):
     """Station ray tracks and shared display ranges in the campaign's lunar frame."""
-
-    def __init__(self, scan, mean_angle):
-        self.scan = scan
-        self.mean_angle = mean_angle
-        self.tracks = {}
-        self.ray_heights = {}
-        self.reference_bounds = []
-        self.sphere_bounds = []
-        self.max_contacts = 1
-
-    def add(self, name, passage):
+    tracks = {}
+    reference_bounds = []
+    sphere_bounds = []
+    max_contacts = 1
+    half = stations[active].passage.scan.half_window
+    grid = np.linspace(-half, half, int(np.ceil(half)) + 1)
+    for name, station in stations.items():
+        passage = station.passage
         timeline = passage.timeline
         # Include every contact when sampling the otherwise smooth stellar track.
-        half = self.scan.half_window
-        samples = np.union1d(
-            np.linspace(-half, half, int(np.ceil(half)) + 1), np.ravel(timeline.dark)
-        )
+        samples = np.union1d(grid, np.ravel(timeline.dark))
         track = shadow_track(
             passage.site,
             passage.centre + samples * u.s,
-            self.scan.star,
-            pressure_scale=self.scan.pressure_scale,
+            passage.scan.star,
+            pressure_scale=passage.scan.pressure_scale,
         )
         angles = np.degrees(axis_angle(*depth_meridians(*track)))
-        angles += 360 * round((self.mean_angle - angles.mean()) / 360)
+        angles += 360 * round((mean_angle - angles.mean()) / 360)
         heights = np.linalg.norm(track.projected, axis=1) - REFERENCE_KM
-        self.tracks[name] = np.column_stack(
+        tracks[name] = np.column_stack(
             (samples + passage.shift, angles, heights)
         ).tolist()
 
         # Express all skylines in the mean-limit datum before combining extents.
         edge = -timeline.clearance / 1000
         ray_height = np.interp(0, samples, heights)
-        self.ray_heights[name] = ray_height
-        self.reference_bounds.extend((edge.min() + ray_height, edge.max() + ray_height))
+        if name == active:
+            zero = ray_height
+        reference_bounds.extend((edge.min() + ray_height, edge.max() + ray_height))
         above_sphere = edge + np.interp(timeline.time, samples, heights)
-        self.sphere_bounds.extend((above_sphere.min(), above_sphere.max()))
+        sphere_bounds.extend((above_sphere.min(), above_sphere.max()))
         for _, _, count in crossing_bands(edge):
-            self.max_contacts = max(self.max_contacts, count)
+            max_contacts = max(max_contacts, count)
 
-    def plot_limits(self, station):
-        zero = self.ray_heights[station]
-        return {
+    return {
+        "station_limb_tracks": tracks,
+        "plot_limits": {
             "relief_km": [
-                min(self.reference_bounds) - zero - 0.1,
-                max(self.reference_bounds) - zero + 0.1,
+                min(reference_bounds) - zero - 0.1,
+                max(reference_bounds) - zero + 0.1,
             ],
-            "sphere_km": [min(self.sphere_bounds) - 0.1, max(self.sphere_bounds) + 0.1],
-            "contacts": self.max_contacts,
-        }
+            "sphere_km": [min(sphere_bounds) - 0.1, max(sphere_bounds) + 0.1],
+            "contacts": max_contacts,
+        },
+    }
+
+
+@dataclass
+class PreparedStation:
+    """Share one aperture's geometry between prediction and plotting within a run."""
+
+    array: "StationArray"
+    aperture: dict
+
+    @cached_property
+    def passage(self) -> StationPass:
+        return self.array.scan.at_station(
+            self.aperture, self.array.event["epoch"], self.array.anchor
+        )
+
+    @cached_property
+    def modes(self):
+        return self.array.stellar_modes(self.passage.site, self.passage.centre)
+
+    def predict(self):
+        """Contact measurements and ground offset on the shared campaign axes."""
+        array = self.array
+        modes = self.modes
+        measured = self.passage.measurements(
+            stellar=(array.error_grid, *modes) if modes is not None else None,
+            height_errors=bool(array.error_hash and not array.error_warning),
+        )
+        record = measurement_record(measured, self.passage.shift)
+        if array.error_warning:
+            record["terrain_error_warning"] = array.error_warning
+        record["offset"] = float(array.displacement(self.passage.site) @ array.normal)
+        return record
 
 
 class StationArray:
@@ -297,6 +327,10 @@ class StationArray:
             -half_window, half_window, max(3, int(np.ceil(2 * half_window / 10)) + 1)
         )
 
+    def displacement(self, site):
+        """ITRS displacement from the campaign origin in metres."""
+        return site.itrs.cartesian.xyz.to_value(u.m) - self.origin_xyz
+
     def stellar_modes(self, point, instant):
         return cut_errors(
             self.event["star"],
@@ -307,41 +341,36 @@ class StationArray:
             pressure_scale=self.scan.pressure_scale,
         )
 
-    def measure(self, station, reference, ground, surfaces, issued=None):
+    def stations(self, sites, ground, reference):
         default_source = (
             "manual" if reference or self.event.get("stations") else "reference"
         )
-        aperture = station_aperture(station, ground, default_source)
-        passage = self.scan.at_station(aperture, self.event["epoch"], self.anchor)
-        selected = reference is None or reference["name"] == station["name"]
-        modes = (
-            self.stellar_modes(passage.site, passage.centre)
-            if selected or issued is None
-            else None
-        )
-        if issued is None:
-            measured = passage.measurements(
-                stellar=(self.error_grid, *modes) if modes is not None else None,
-                height_errors=bool(self.error_hash and not self.error_warning),
+        return {
+            site["name"]: PreparedStation(
+                self, station_aperture(site, ground, default_source)
             )
-            record = aperture | measurement_record(measured, passage.shift)
-            if self.error_warning:
-                record["terrain_error_warning"] = self.error_warning
-            position = passage.site.itrs.cartesian.xyz.to_value(u.m)
-            record["offset"] = float((position - self.origin_xyz) @ self.normal)
-        else:
-            record = aperture | issued["stations"][station["name"]]
-        if selected:
-            record["sightline"] = sightline(
-                passage.coords,
-                passage.centre.utc.isot,
-                self.scan.half_window,
-                self.scan.star,
-                tuple(surfaces) if record["height_source"] != "reference" else (),
-            )
-        return record, passage, modes
+            for site in sites
+        }
 
-    def product(self, stations, reference, issued=None):
+    def product(self, stations, reference, surfaces, issued=None):
+        """Assemble fresh or issued sequences with sightlines for the requested view."""
+        active = reference["name"] if reference else None
+        records = []
+        for name, station in stations.items():
+            result = (
+                issued["stations"][name] if issued is not None else station.predict()
+            )
+            record = station.aperture | result
+            if active is None or name == active:
+                passage = station.passage
+                record["sightline"] = sightline(
+                    passage.coords,
+                    passage.centre.utc.isot,
+                    self.scan.half_window,
+                    self.scan.star,
+                    tuple(surfaces) if record["height_source"] != "reference" else (),
+                )
+            records.append(record)
         return {
             "ray_model": RAY_MODEL,
             "provenance": issued["provenance"]
@@ -354,8 +383,8 @@ class StationArray:
             ),
             "terrain_error_sha256": self.expected_error_hash,
             "epoch": self.anchor.utc.isot + "Z",
-            "stations": stations,
-            "active_station": reference["name"] if reference else None,
+            "stations": records,
+            "active_station": active,
         }
 
 
@@ -375,17 +404,22 @@ def array_profile(
     terrain, star, pressure_scale = scan.terrain, scan.star, scan.pressure_scale
     half_window = scan.half_window
     origin, origin_time, normal = array.origin, array.origin_time, array.normal
-    reference_passage = None
-    seed = location(event.get("array_reference", event["reference"]))
+    stations = array.stations(sites, ground, reference) if sites is not None else None
+    selected = None
     if reference is None:
+        seed = location(event.get("array_reference", event["reference"]))
         site, centre, axis = (
             (origin, origin_time, normal)
             if pressure_scale == 1
             else mean_limit(seed, array.epoch, star, pressure_scale=pressure_scale)
         )
     else:
-        reference_passage = scan.at_station(reference, event["epoch"], array.anchor)
-        site, centre = reference_passage.site, reference_passage.centre
+        selected = (
+            stations[reference["name"]]
+            if stations is not None
+            else PreparedStation(array, reference)
+        )
+        site, centre = selected.passage.site, selected.passage.centre
         axis = ground_transect(
             site, centre.reshape(1), star, pressure_scale=pressure_scale
         )
@@ -398,15 +432,14 @@ def array_profile(
     shift = (centre - anchor).to_value(u.s)
     east, north, _ = local_enu(origin)
     azimuth = np.degrees(np.arctan2(normal @ east, normal @ north)) % 360
-    origin_xyz = array.origin_xyz
-    local_zero = (site.itrs.cartesian.xyz.to_value(u.m) - origin_xyz) @ normal
+    local_zero = array.displacement(site) @ normal
     offset_scale = axis @ normal
     seconds = np.linspace(-half_window, half_window, scan.intervals + 1)
     times, track, scale, delay = transect_geometry(
         site, axis, centre, seconds, star, pressure_scale
     )
     profile_seconds, relief, depth, profile = placement_profile(
-        scan, seconds, track, scale, reference_passage
+        scan, seconds, track, scale, selected.passage if selected else None
     )
     projected, ray, lunar_epochs = track
     sphere_height = REFERENCE_KM - np.linalg.norm(projected, axis=1)
@@ -415,10 +448,21 @@ def array_profile(
         terrain_height.min(),
         terrain_height.max(),
     ]
-    stations = []
-    stride = scan.subdivisions if reference is not None else 1
+    if stations is None:
+        grid = {"count": event.get("station_count", 5), **(grid or {})}
+        offsets, placement = station_grid(profile, **grid)
+        sites = array_sites(site, axis, offsets, event, ground, star)
+        stations = array.stations(sites, ground, reference)
+    else:
+        placement = "Station timelines use the selected instrument coordinates and ellipsoidal heights."
+    product = array.product(stations, reference, surfaces, issued)
+
     cut = campaign_axes(origin, origin_time, star)
+    modes = selected.modes if selected else array.stellar_modes(site, centre)
+    if modes is not None:
+        cut["stellar_cut"] = stellar_cut(array.error_grid, shift, modes)
     if draw_crests:
+        stride = scan.subdivisions if selected else 1
         receive = ephemeris_time(times)
         distance_km = spice.clight() * (receive - lunar_epochs)
         plane_km = np.sqrt(distance_km**2 - np.sum(projected**2, axis=1))
@@ -451,49 +495,17 @@ def array_profile(
             relief,
             prominence=event.get("crest_prominence_m"),
         )
-    if reference is None:
-        modes = array.stellar_modes(site, centre)
-        if modes is not None:
-            cut["stellar_cut"] = stellar_cut(array.error_grid, shift, modes)
-    if sites is None:
-        grid = {"count": event.get("station_count", 5), **(grid or {})}
-        offsets, placement = station_grid(profile, **grid)
-        sites = array_sites(site, axis, offsets, event, ground, star)
-    else:
-        placement = "Station timelines use the selected instrument coordinates and ellipsoidal heights."
-    synoptic = (
-        SynopticTracks(scan, angle.mean())
-        if draw_crests and reference and len(sites) > 1
-        else None
-    )
-    clock_station = min(
-        sites,
-        key=lambda s: np.linalg.norm(
-            location(s).itrs.cartesian.xyz.to_value(u.m) - origin_xyz
-        ),
-    )
-    for station in sites:
-        record, passage, modes = array.measure(
-            station, reference, ground, surfaces, issued
+        active = product["active_station"]
+        if active in stations:
+            cut["lunar_map_epoch"] = anchor.utc.isot + "Z"
+            if len(stations) > 1:
+                cut.update(synoptic_tracks(stations, active, angle.mean()))
+        clock_station = min(
+            stations.values(),
+            key=lambda s: np.linalg.norm(array.displacement(s.passage.site)),
         )
-        stations.append(record)
-        if station is clock_station:
-            clock_reference = passage
-        if synoptic:
-            synoptic.add(station["name"], passage)
-        if reference and reference["name"] != station["name"]:
-            continue
-        if reference:
-            if modes is not None:
-                cut["stellar_cut"] = stellar_cut(array.error_grid, passage.shift, modes)
-            if draw_crests:
-                cut["lunar_map_epoch"] = anchor.utc.isot + "Z"
-    if synoptic:
-        cut["station_limb_tracks"] = synoptic.tracks
-        cut["plot_limits"] = synoptic.plot_limits(reference["name"])
-    if draw_crests and stations:
         map_origin = EarthLocation.from_geodetic(origin.lon, origin.lat, site.height)
-        midpoint, speed = scan_clock(stations, clock_reference, normal, scan)
+        midpoint, speed = scan_clock(product["stations"], clock_station.passage, normal)
         along = (profile_seconds + shift - midpoint) * speed
         vertices = ground_scan(
             map_origin,
@@ -516,7 +528,7 @@ def array_profile(
     return {
         "title": event["title"],
         "source": f"{terrain.description}.",
-        **array.product(stations, reference, issued),
+        **product,
         "closest_approach": centre.utc.isot + "Z",
         "relief": relief.tolist(),
         "sphere_height_km": sphere_height.tolist(),

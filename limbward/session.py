@@ -253,10 +253,8 @@ class PlanningSession:
             reference = None if mean_limb else active
             if project_only and sites is not None:
                 array = StationArray(event, terrain)
-                records = [
-                    array.measure(s, reference, ground, surfaces)[0] for s in sites
-                ]
-                updated = array.product(records, reference)
+                stations = array.stations(sites, ground, reference)
+                updated = array.product(stations, reference, surfaces)
             else:
                 calculate = forecast if defer_terrain_map else predict
                 updated = calculate(
