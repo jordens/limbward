@@ -1,7 +1,7 @@
 """Topocentric station timelines and contact-scale terrain and diffraction diagnostics."""
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 import numpy as np
 from astropy import units as u
@@ -17,6 +17,7 @@ from .geometry import (
     ephemeris_time,
     fresnel_length,
     geodetic_coordinates,
+    location,
     shadow_track,
     visible_pointing,
 )
@@ -34,15 +35,26 @@ class TerrainError:
 
 
 @dataclass(frozen=True)
-class StationMeasurements:
-    """Local measurements in SI. Endpoint arrays include clipped ends in curve order."""
+class ContactGeometry:
+    """Lunar angles (rad) and body-fixed endpoint geometry (m, s) in curve order."""
 
     curve: Clearance
-    sampling: SamplingComparison
     closest_ray_height: float
     contact_angle: np.ndarray
     dip_angle: np.ndarray
     gap_angle: np.ndarray
+    radial: np.ndarray
+    starward: np.ndarray
+    radius: np.ndarray
+    light_time: np.ndarray
+
+
+@dataclass(frozen=True)
+class StationMeasurements:
+    """Local measurements in SI. Endpoint arrays include clipped ends in curve order."""
+
+    geometry: ContactGeometry
+    sampling: SamplingComparison
     fresnel: list[float | None]
     terrain_errors: list[TerrainError | None] | None
     terrain_warning: str | None
@@ -97,9 +109,7 @@ class ContactScan:
 
     def timeline(self, station, epoch) -> Clearance:
         """Sample a fixed window centred on the supplied recording epoch."""
-        return self._sample(
-            EarthLocation.from_geodetic(*geodetic_coordinates(station)), Time(epoch)
-        )
+        return self._sample(location(station), Time(epoch))
 
     def at_station(self, station, event_epoch) -> "StationPass":
         """Centre the scan on local closest approach near the supplied event epoch."""
@@ -121,10 +131,9 @@ class StationPass:
     curve: Clearance
     depth: np.ndarray
 
-    def measurements(
-        self, *, stellar: StellarModes | None = None, height_errors=False
-    ) -> StationMeasurements:
-        """Measure on the local clock with optional stellar and terrain uncertainties."""
+    @cached_property
+    def geometry(self) -> ContactGeometry:
+        """Evaluate directions at all endpoints and extrema in one ray calculation."""
         curve = self.curve
         peaks, gaps = curve.extrema
         roots = curve.endpoints
@@ -140,43 +149,41 @@ class StationPass:
             angles[:-1], [roots.size, roots.size + peaks.size]
         )
         endpoints = slice(roots.size)
-        geometry = _ContactGeometry(
-            radial[endpoints],
-            starward[endpoints],
-            track.radius[endpoints],
-            ephemeris_time(instants[endpoints]) - track.lunar_epochs[endpoints],
-        )
         height = np.linalg.norm(track.projected[-1]) - REFERENCE_KM
-        errors = warning = None
-        if height_errors:
-            try:
-                errors = terrain_contact_errors(self.scan.terrain, curve, geometry)
-            except (RasterioIOError, ValueError) as exc:
-                warning = str(exc)
-        return StationMeasurements(
+        return ContactGeometry(
             curve=curve,
-            sampling=curve.compare_sampling(max(2, self.scan.subdivisions)),
             closest_ray_height=height * 1000,
             contact_angle=contacts,
             dip_angle=dips,
             gap_angle=clear,
-            fresnel=fresnel_times(self.scan.terrain, curve, geometry),
+            radial=radial[endpoints],
+            starward=starward[endpoints],
+            radius=track.radius[endpoints],
+            light_time=ephemeris_time(instants[endpoints])
+            - track.lunar_epochs[endpoints],
+        )
+
+    def measurements(
+        self, *, stellar: StellarModes | None = None, height_errors=False
+    ) -> StationMeasurements:
+        """Measure on the local clock with optional stellar and terrain uncertainties."""
+        curve, geometry = self.curve, self.geometry
+        errors = warning = None
+        if height_errors:
+            try:
+                errors = terrain_contact_errors(self.scan.terrain, geometry)
+            except (RasterioIOError, ValueError) as exc:
+                warning = str(exc)
+        return StationMeasurements(
+            geometry=geometry,
+            sampling=curve.compare_sampling(max(2, self.scan.subdivisions)),
+            fresnel=fresnel_times(self.scan.terrain, geometry),
             terrain_errors=errors,
             terrain_warning=warning,
             stellar_modes=stellar.contact_shifts(curve)
             if stellar is not None
             else None,
         )
-
-
-@dataclass(frozen=True)
-class _ContactGeometry:
-    """Body-fixed meridians, impact radii (m) and light times (s)."""
-
-    radial: np.ndarray
-    starward: np.ndarray
-    radius: np.ndarray
-    light_time: np.ndarray
 
 
 @lru_cache(maxsize=128)
@@ -210,8 +217,9 @@ def station_solution(scan: ContactScan, coords, epoch) -> StationPass:
     return StationPass(scan, coords, site, centre, curve, depth)
 
 
-def terrain_contact_errors(terrain, curve, geometry):
+def terrain_contact_errors(terrain, geometry: ContactGeometry):
     """Evaluate the error grid only at unclipped D/R epochs, including ridge changes between samples."""
+    curve = geometry.curve
     indices = curve.contacts
     estimates = [None] * curve.endpoints.size
     if not indices:
@@ -228,8 +236,9 @@ def terrain_contact_errors(terrain, curve, geometry):
     return estimates
 
 
-def fresnel_times(terrain, curve, geometry):
+def fresnel_times(terrain, geometry: ContactGeometry):
     """Local straight-edge crossing times at 550 nm for isolated, regular contacts."""
+    curve = geometry.curve
     result = [None] * curve.endpoints.size
     indices = [i for i in curve.contacts if curve.rates[i] is not None]
     if not indices:

@@ -306,9 +306,8 @@ class StationWindows(unittest.TestCase):
             self.assertEqual(record["dark"], [[43, 44.5], [45.5, 47]])
             self.assertTrue(record["terrain_error_warning"])
             self.assertEqual(record["clearance_time"], [45])
-            dips, gaps = measured.curve.extrema
-            np.testing.assert_array_equal(measured.curve.time[gaps], [0])
-            np.testing.assert_array_equal(measured.curve.value[dips], [-2, -2])
+            self.assertEqual(record["penetration_m"], [2, 2])
+            self.assertEqual(record["radial_rate_m_s"], [[None, -2], [2, None]])
 
     def test_cut_covariance_matches_perturbed_stellar_rays(self):
         event = json.loads(Path("events/berlin.json").read_text())

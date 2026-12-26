@@ -105,7 +105,8 @@ def measurement_record(measured: "StationMeasurements", shift):
     def pairs(values):
         return [list(values[i : i + 2]) for i in range(0, len(values), 2)]
 
-    curve, sampling = measured.curve, measured.sampling
+    geometry, sampling = measured.geometry, measured.sampling
+    curve = geometry.curve
     dips, gaps = curve.extrema
     comparison = {
         "coarse_step_s": sampling.step,
@@ -125,15 +126,15 @@ def measurement_record(measured: "StationMeasurements", shift):
         "clearance_m": curve.value[gaps].tolist(),
         "clearance_time": (curve.time[gaps] + shift).tolist(),
         "fresnel_s": pairs(measured.fresnel),
-        "closest_ray_height_km": measured.closest_ray_height / 1000,
+        "closest_ray_height_km": geometry.closest_ray_height / 1000,
     }
     if curve.dark:
         record.update(
             contact_angle_deg=pairs(
-                (np.degrees(measured.contact_angle) % 360).tolist()
+                (np.degrees(geometry.contact_angle) % 360).tolist()
             ),
-            penetration_angle_deg=(np.degrees(measured.dip_angle) % 360).tolist(),
-            clearance_angle_deg=(np.degrees(measured.gap_angle) % 360).tolist(),
+            penetration_angle_deg=(np.degrees(geometry.dip_angle) % 360).tolist(),
+            clearance_angle_deg=(np.degrees(geometry.gap_angle) % 360).tolist(),
         )
     if measured.terrain_warning:
         record["terrain_error_warning"] = measured.terrain_warning
