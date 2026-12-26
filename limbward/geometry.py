@@ -192,6 +192,24 @@ def shadow_track(site, times, star_position, pressure_scale=1.0) -> RayTrack:
     )
 
 
+def closest_approach(site, epoch, star, pressure_scale=1.0):
+    """Interpolate the minimum projected radius inside the search window."""
+    search = np.arange(-1800, 1801, 10)
+    projected, _, _ = shadow_track(
+        site, epoch + search * u.s, star, pressure_scale=pressure_scale
+    )
+    radii = np.linalg.norm(projected, axis=1)
+    index = np.argmin(radii)
+    if index in (0, len(search) - 1):
+        raise ValueError(
+            "Closest approach at this position falls outside the 30-minute search "
+            "on either side of the event time. Check the UTC date, latitude and longitude."
+        )
+    before, minimum, after = radii[index - 1 : index + 2]
+    correction = 5 * (before - after) / (before - 2 * minimum + after)
+    return epoch + (search[index] + correction) * u.s
+
+
 def target_pointing(site, instant, star):
     """Airless altitude and true-north azimuth of a barycentric stellar position."""
     if len(star) == 2:

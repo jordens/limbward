@@ -72,12 +72,6 @@ def sample_limb(terrain, track: RayTrack, *, sides=False, depth=None) -> LimbSam
     return LimbSamples(radius, skyline, radial, directions)
 
 
-def clearance(terrain, projected, ray, lunar_epochs, *, sides=False, depth_m=None):
-    """Signed metres outside the silhouette for a projected ray track."""
-    track = RayTrack(projected, ray, lunar_epochs)
-    return sample_limb(terrain, track, sides=sides, depth=depth_m).clearance
-
-
 def dark_intervals(time, distance):
     """Clip the linear clearance interpolant to its negative half-line."""
     intervals = []

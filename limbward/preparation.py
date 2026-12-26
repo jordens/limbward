@@ -8,9 +8,10 @@ from rasterio.coords import BoundingBox
 from rasterio.windows import from_bounds
 
 from .campaign import editable_project, load_campaign, sampling_settings
-from .corridor import closest_approach, mean_limit, smooth_track
+from .corridor import mean_limit, smooth_track
 from .fetch import KERNELS, astronomy_inputs, digest, fetch, verify_astronomy
 from .geometry import (
+    closest_approach,
     location,
     pressure_ratio,
     propagated_star,

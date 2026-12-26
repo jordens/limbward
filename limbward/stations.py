@@ -13,8 +13,8 @@ from .geometry import (
     propagated_star,
 )
 from .ground import instrument_height, instrument_offset
-from .station_prediction import closest_ray_height
-from .transect import interesting_span, transect_geometry
+from .station_prediction import ContactScan, closest_ray_height
+from .transect import interesting_span
 
 
 def station_grid(profile, count, centre=None, spacing=None, minimum=None):
@@ -76,9 +76,8 @@ def propose_array(event, terrain, ground, settings, directory=None):
         star,
         pressure_scale=pressure,
     )
-    half = settings["half_window"]
-    seconds = np.linspace(-half, half, int(np.ceil(2 * half / settings["step"])) + 1)
-    transect = transect_geometry(site, axis, centre, seconds, star, pressure)
+    scan = ContactScan.from_sampling(terrain, star, settings, pressure)
+    transect = scan.transect(site, axis, centre)
     offsets, _ = station_grid(
         transect.profile(terrain).offset, event.get("station_count", 5)
     )

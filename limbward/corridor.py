@@ -6,31 +6,14 @@ from astropy.coordinates import EarthLocation
 
 from .geometry import (
     REFERENCE_KM,
+    closest_approach,
     ground_point,
     ground_transect,
     shadow_track,
     unit,
     visible_pointing,
 )
-from .transect import interesting_span, transect_geometry
-
-
-def closest_approach(site, epoch, star, pressure_scale=1.0):
-    """Interpolate the minimum projected radius inside the search window."""
-    search = np.arange(-1800, 1801, 10)
-    projected, _, _ = shadow_track(
-        site, epoch + search * u.s, star, pressure_scale=pressure_scale
-    )
-    radii = np.linalg.norm(projected, axis=1)
-    index = np.argmin(radii)
-    if index in (0, len(search) - 1):
-        raise ValueError(
-            "Closest approach at this position falls outside the 30-minute search "
-            "on either side of the event time. Check the UTC date, latitude and longitude."
-        )
-    before, minimum, after = radii[index - 1 : index + 2]
-    correction = 5 * (before - after) / (before - 2 * minimum + after)
-    return epoch + (search[index] + correction) * u.s
+from .transect import interesting_span
 
 
 def mean_limit(site, epoch, star, pressure_scale=1.0):
@@ -96,35 +79,23 @@ def smooth_track(site, times, star, pressure_scale=1.0):
     raise ValueError("regional track could not be located near the event reference")
 
 
-def planning_corridor(
-    site,
-    centre,
-    star,
-    terrain,
-    half_window,
-    step,
-    track_seconds=None,
-    pressure_scale=1.0,
-):
+def planning_corridor(site, centre, scan, track_seconds=None):
     """Suggested multi-contact band sampled along the local observing window."""
     # Resolve track curvature for road-scale viewing independently of the
     # more expensive terrain sections. Each sixth of the track has both ends.
-    span = half_window if track_seconds is None else track_seconds
+    span = scan.half_window if track_seconds is None else track_seconds
     per_section = max(1, int(np.ceil(span / 6)))
     offsets = np.linspace(-span, span, 6 * per_section + 1)
     times = centre + offsets * u.s
-    track = smooth_track(site, times, star, pressure_scale=pressure_scale)
-    visible_pointing(track, times, star)
-    seconds = np.linspace(
-        -half_window, half_window, int(np.ceil(2 * half_window / step)) + 1
-    )
+    track = smooth_track(site, times, scan.star, pressure_scale=scan.pressure_scale)
+    visible_pointing(track, times, scan.star)
     bands = []
     for point, epoch in zip(track[::per_section], times[::per_section], strict=True):
         axis = ground_transect(
-            point, epoch.reshape(1), star, pressure_scale=pressure_scale
+            point, epoch.reshape(1), scan.star, pressure_scale=scan.pressure_scale
         )
-        transect = transect_geometry(point, axis, epoch, seconds, star, pressure_scale)
-        bands.append(interesting_span(transect.profile(terrain).offset))
+        transect = scan.transect(point, axis, epoch)
+        bands.append(interesting_span(transect.profile(scan.terrain).offset))
     xyz = track.get_itrs().cartesian.xyz.to_value(u.km).T
     lon, lat = track.lon.rad, track.lat.rad
     up = np.column_stack(

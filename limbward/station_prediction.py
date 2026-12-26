@@ -10,9 +10,9 @@ from astropy.time import Time
 from rasterio.errors import RasterioIOError
 
 from .astrometry import contact_modes
-from .corridor import closest_approach
 from .geometry import (
     REFERENCE_KM,
+    closest_approach,
     ephemeris_time,
     fresnel_length,
     geodetic_coordinates,
@@ -29,6 +29,7 @@ from .shadow import (
     terrain_timing_scale,
 )
 from .terrain import LolaTerrain, OutsideLunarWindow
+from .transect import Transect, transect_geometry
 
 
 @dataclass(frozen=True)
@@ -122,12 +123,23 @@ class ContactScan:
         subdivisions = max(1, int(np.ceil(step / sampling["station_step"])))
         return cls(terrain, star, half, intervals, subdivisions, pressure_scale)
 
+    def time_grid(self, *, fine=False):
+        """Local seconds including both limits, with aligned coarse and fine grids."""
+        intervals = self.intervals * self.subdivisions if fine else self.intervals
+        return np.linspace(-self.half_window, self.half_window, intervals + 1)
+
+    def transect(self, site, axis, centre) -> Transect:
+        """Project the coarse scan along a terrestrial unit vector at the aperture."""
+        return transect_geometry(
+            site, axis, centre, self.time_grid(), self.star, self.pressure_scale
+        )
+
     def timeline(self, station, epoch) -> StationTimeline:
         """Sample a fixed window centred on the supplied recording epoch."""
         return station_solution(self, geodetic_coordinates(station), Time(epoch))
 
-    def at_station(self, station, event_epoch, anchor=None) -> "StationPass":
-        """Centre on local closest approach. Without a campaign anchor the shift is zero."""
+    def at_station(self, station, event_epoch) -> "StationPass":
+        """Centre the scan on local closest approach near the supplied event epoch."""
         coords = geodetic_coordinates(station)
         epoch = station_epoch(
             coords, self.star, event_epoch, pressure_scale=self.pressure_scale
@@ -138,7 +150,6 @@ class ContactScan:
             coords,
             EarthLocation.from_geodetic(*coords),
             centre,
-            0.0 if anchor is None else (centre - anchor).to_value(u.s),
             station_solution(self, coords, centre),
         )
 
@@ -151,7 +162,6 @@ class StationPass:
     coords: tuple[float, float, float]
     site: EarthLocation
     centre: Time
-    shift: float  # Local time zero in seconds on the campaign clock.
     timeline: StationTimeline
 
     def measurements(self, *, stellar=None, height_errors=False) -> StationMeasurements:
@@ -229,23 +239,17 @@ def closest_ray_height(coords, star, epoch, pressure_scale):
     """Signed ray height in km above the lunar sphere at this aperture's closest approach."""
     instant = Time(station_epoch(coords, star, epoch, pressure_scale=pressure_scale))
     site = EarthLocation.from_geodetic(*coords)
-    return ray_height_at_passage(site, instant, np.asarray(star), pressure_scale)
-
-
-def ray_height_at_passage(site, instant, star, pressure_scale):
-    projected, _, _ = shadow_track(
-        site, instant.reshape(1), star, pressure_scale=pressure_scale
+    track = shadow_track(
+        site, instant.reshape(1), np.asarray(star), pressure_scale=pressure_scale
     )
-    return float(np.linalg.norm(projected[0]) - REFERENCE_KM)
+    return float(np.linalg.norm(track.projected[0]) - REFERENCE_KM)
 
 
 @lru_cache(maxsize=128)
 def station_solution(scan: ContactScan, coords, epoch: Time) -> StationTimeline:
     """Cache by physical aperture, scan and local epoch, independent of the campaign clock."""
     site = EarthLocation.from_geodetic(*coords)
-    seconds = np.linspace(
-        -scan.half_window, scan.half_window, scan.intervals * scan.subdivisions + 1
-    )
+    seconds = scan.time_grid(fine=True)
     times = epoch + seconds * u.s
     track = shadow_track(site, times, scan.star, pressure_scale=scan.pressure_scale)
     depth = np.empty_like(seconds)

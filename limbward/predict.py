@@ -13,13 +13,14 @@ from astropy.utils import iers
 
 from .astrometry import cut_errors, stellar_cut
 from .campaign import measurement_record
-from .corridor import closest_approach, mean_limit, planning_corridor
+from .corridor import mean_limit, planning_corridor
 from .crests import projected_crests
 from .fetch import digest
 from .geometry import (
     PROFILE_REFERENCE_DISTANCE_KM,
     RAY_MODEL,
     REFERENCE_KM,
+    closest_approach,
     ephemeris_time,
     ground_point,
     ground_transect,
@@ -42,7 +43,7 @@ from .shadow import axis_angle, depth_meridians
 from .sightline import sightline
 from .station_prediction import ContactScan, StationPass
 from .stations import array_sites, station_grid
-from .transect import crossing_bands, transect_geometry
+from .transect import crossing_bands
 
 
 def earth_orientation(epoch):
@@ -180,8 +181,9 @@ def station_terrain_map(event, terrain):
     scan = ContactScan.from_sampling(
         terrain, star, event["sampling"], pressure_ratio(event)
     )
-    passage = scan.at_station(station, event["epoch"], Time(event["timeline_epoch"]))
-    return lunar_map(terrain, project_limb(scan, passage, basis))
+    passage = scan.at_station(station, event["epoch"])
+    shift = (passage.centre - Time(event["timeline_epoch"])).to_value(u.s)
+    return lunar_map(terrain, project_limb(passage, basis, shift))
 
 
 def synoptic_tracks(stations, active, mean_angle):
@@ -207,7 +209,7 @@ def synoptic_tracks(stations, active, mean_angle):
         angles += 360 * round((mean_angle - angles.mean()) / 360)
         heights = np.linalg.norm(track.projected, axis=1) - REFERENCE_KM
         tracks[name] = np.column_stack(
-            (samples + passage.shift, angles, heights)
+            (samples + station.shift, angles, heights)
         ).tolist()
 
         # Express all skylines in the mean-limit datum before combining extents.
@@ -243,9 +245,12 @@ class PreparedStation:
 
     @cached_property
     def passage(self) -> StationPass:
-        return self.array.scan.at_station(
-            self.aperture, self.array.event["epoch"], self.array.anchor
-        )
+        return self.array.scan.at_station(self.aperture, self.array.event["epoch"])
+
+    @cached_property
+    def shift(self):
+        """Local closest approach in seconds on the campaign clock."""
+        return (self.passage.centre - self.array.anchor).to_value(u.s)
 
     @cached_property
     def modes(self):
@@ -259,7 +264,7 @@ class PreparedStation:
             stellar=(array.error_grid, *modes) if modes is not None else None,
             height_errors=bool(array.error_hash and not array.error_warning),
         )
-        record = measurement_record(measured, self.passage.shift)
+        record = measurement_record(measured, self.shift)
         if array.error_warning:
             record["terrain_error_warning"] = array.error_warning
         record["offset"] = float(array.displacement(self.passage.site) @ array.normal)
@@ -411,13 +416,13 @@ def array_profile(
     )
     circumstances.update(orientation_scales(centre, site))
     anchor = array.anchor
-    shift = (centre - anchor).to_value(u.s)
+    shift = selected.shift if selected else (centre - anchor).to_value(u.s)
     east, north, _ = local_enu(origin)
     azimuth = np.degrees(np.arctan2(normal @ east, normal @ north)) % 360
     local_zero = array.displacement(site) @ normal
     offset_scale = axis @ normal
-    seconds = np.linspace(-half_window, half_window, scan.intervals + 1)
-    transect = transect_geometry(site, axis, centre, seconds, star, pressure_scale)
+    transect = scan.transect(site, axis, centre)
+    seconds = transect.time
     if selected:
         timeline = selected.passage.timeline
         profile = transect.project(timeline.time, timeline.clearance, timeline.depth)
@@ -489,7 +494,9 @@ def array_profile(
             key=lambda s: np.linalg.norm(array.displacement(s.passage.site)),
         )
         map_origin = EarthLocation.from_geodetic(origin.lon, origin.lat, site.height)
-        midpoint, speed = scan_clock(product["stations"], clock_station.passage, normal)
+        midpoint, speed = scan_clock(
+            product["stations"], clock_station.passage, normal, clock_station.shift
+        )
         along = (profile.time + shift - midpoint) * speed
         vertices = ground_scan(
             map_origin,
@@ -570,16 +577,8 @@ def event_corridor(event, terrain, sampling):
     site = location(event.get("array_reference", event["reference"]))
     centre = closest_approach(site, epoch, star, pressure_scale=pressure_scale)
     try:
-        return planning_corridor(
-            site,
-            centre,
-            star,
-            terrain,
-            sampling["half_window"],
-            sampling["step"],
-            event.get("track_half_seconds"),
-            pressure_scale=pressure_scale,
-        )
+        scan = ContactScan.from_sampling(terrain, star, sampling, pressure_scale)
+        return planning_corridor(site, centre, scan, event.get("track_half_seconds"))
     except (ValueError, np.linalg.LinAlgError) as error:
         return {"nodes": [], "reason": str(error)}
 

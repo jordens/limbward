@@ -393,7 +393,6 @@ class StationWindows(unittest.TestCase):
                 terrain, star, event["sampling"], pressure_ratio(event)
             )
             local_pass = scan.at_station(sites[0], event["epoch"])
-            self.assertEqual(local_pass.shift, 0)
             shift = (local_pass.centre - Time(view["epoch"])).sec
             np.testing.assert_allclose(
                 local_pass.timeline.time + shift,
@@ -449,9 +448,7 @@ class StationWindows(unittest.TestCase):
             scouting={"ground": [], "surface": []},
         )
         with PlanningSession(DATA) as session:
-            with patch(
-                "limbward.predict.transect_geometry", side_effect=AssertionError
-            ):
+            with patch.object(ContactScan, "transect", side_effect=AssertionError):
                 compact = session.predict(None, batch_input, project_only=True)
             editor = session.predict(None, batch_input, defer_terrain_map=True)
             self.assertNotIn("lunar_map_png", editor)

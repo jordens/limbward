@@ -9,12 +9,12 @@ from .geometry import ground_point, shadow_track
 from .shadow import axis_angle, depth_meridians
 
 
-def scan_clock(stations, reference, normal):
+def scan_clock(stations, reference, normal, shift):
     """Campaign seconds at map centre and ground metres per scan second."""
     scan = reference.scan
     roots = np.concatenate([np.ravel(s["dark"])[contact_indices(s)] for s in stations])
     if roots.size > 1 and np.ptp(roots) > 0:
-        t = reference.timeline.time + reference.shift
+        t = reference.timeline.time + shift
         inside = (t >= roots.min()) & (t <= roots.max())
         heights = reference.timeline.clearance[inside]
         if heights.size and np.ptp(heights) > 0:
@@ -31,7 +31,7 @@ def scan_clock(stations, reference, normal):
                 return (roots.min() + roots.max()) / 2, np.ptp(heights) / (
                     scale * np.ptp(roots)
                 )
-    return reference.shift, 1000 / scan.half_window
+    return shift, 1000 / scan.half_window
 
 
 def ground_scan(origin, normal, clock, geometry, silhouette, star, pressure):

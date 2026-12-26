@@ -62,12 +62,12 @@ class ProjectedLimb:
     incomplete: bool
 
 
-def project_limb(scan, passage, basis):
+def project_limb(passage, basis, clock_offset):
     """Project crest pixels, ray crossings and contact points onto the station map."""
     # At fixed depth angle, u' = n' cos(beta) + s' sin(beta).
     # Estimate the speed of the moving meridian in the lunar body frame.
+    scan, timeline = passage.scan, passage.timeline
     terrain, half_window = scan.terrain, scan.half_window
-    timeline, clock_offset = passage.timeline, passage.shift
     _, gaps = interval_extrema(timeline.time, timeline.clearance, timeline.dark)
     epochs = passage.centre + np.array([-half_window, 0, half_window]) * u.s
     motion = shadow_track(

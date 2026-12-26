@@ -27,7 +27,7 @@ from limbward.observations import observed_profiles
 from limbward.preparation import scan_terrain, window_meridians
 from limbward.reduction import main as reduce_cli
 from limbward.reduction import match_contacts, reduce_contacts
-from limbward.shadow import clearance, dark_intervals
+from limbward.shadow import dark_intervals, sample_limb
 from limbward.station_prediction import ContactScan
 from limbward.terrain import load_terrain
 
@@ -284,10 +284,11 @@ class Tunstall(unittest.TestCase):
             seconds = timeline.time
             times = Time(window_centre) + seconds * u.s
             instrument = location(site)
-            p, ray, passage = shadow_track(instrument, times, star)
+            track = shadow_track(instrument, times, star)
             position, _ = instrument.get_gcrs_posvel(times)
-            air = atmospheric_offset(instrument, times, position, ray)
-            vacuum = dark_intervals(seconds, clearance(terrain, p - air, ray, passage))
+            air = atmospheric_offset(instrument, times, position, track.starward)
+            unbent = track._replace(projected=track.projected - air)
+            vacuum = dark_intervals(seconds, sample_limb(terrain, unbent).clearance)
         # Whole-second contacts on Appleton's video, relative to 03:30 UTC.
         video = next(
             r
