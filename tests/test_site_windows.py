@@ -494,6 +494,18 @@ class StationWindows(unittest.TestCase):
             )
             self.assertEqual(provenance["lunar_frame"], "MOON_ME_DE440_ME421")
             selected = dict(saved, active_station=saved["stations"][-1]["name"])
+            for change in (
+                {"array_reference": dict(saved["reference"], height=1234)},
+                {"star": dict(saved["star"], astrometry_errors=[0.1] * 5)},
+                {"terrain_error_sha256": "changed"},
+            ):
+                with (
+                    self.subTest(field=next(iter(change))),
+                    self.assertRaisesRegex(ValueError, "Recalculate"),
+                ):
+                    session.station_view(selected | change)
+            with self.assertRaisesRegex(ValueError, "Choose a station"):
+                session.station_view(dict(saved, active_station="missing"))
             with patch(
                 "limbward.station_prediction.StationPass.measurements",
                 side_effect=AssertionError,

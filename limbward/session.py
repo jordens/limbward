@@ -24,7 +24,12 @@ from .ground import (
 )
 from .predict import CampaignFrame, event_corridor, station_terrain_map
 from .preparation import extend_terrain, resolve_terrain, track_preview
-from .provenance import astrometric_state, prediction_software, replay_fingerprint
+from .provenance import (
+    astrometric_state,
+    prediction_software,
+    projection_fingerprint,
+    replay_fingerprint,
+)
 from .station_prediction import station_epoch, station_solution
 from .stations import StationGrid, propose_array
 from .survey import search
@@ -146,7 +151,8 @@ class PlanningSession:
             # or Python source digest and every numerical dependency still match.
             or dict(provenance["software"], limbward_revision=None)
             != dict(prediction_software(), limbward_revision=None)
-            or provenance["replay_sha256"]
+            or provenance.get("projection_sha256") != projection_fingerprint(event)
+            or provenance.get("replay_sha256")
             != replay_fingerprint(event, event["stations"], anchor, issued["ray_model"])
         ):
             raise ValueError(
@@ -250,6 +256,7 @@ class PlanningSession:
                 "timeline_epoch": updated["epoch"],
             }
             updated["inputs"] = {"event": inputs}
+            updated["provenance"]["projection_sha256"] = projection_fingerprint(inputs)
             updated["provenance"]["replay_sha256"] = replay_fingerprint(
                 inputs, updated["stations"], updated["epoch"], updated["ray_model"]
             )

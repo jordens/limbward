@@ -52,6 +52,26 @@ def replay_fingerprint(event, stations, epoch, model):
             for s in stations
         },
     }
+    return _fingerprint(inputs)
+
+
+def projection_fingerprint(event):
+    """Additional inputs to issued offsets and uncertainties, independent of ray replay."""
+    origin = event.get("array_reference", event["reference"])
+    star = event["star"]
+    return _fingerprint(
+        {
+            "origin": [float(x) + 0.0 for x in geodetic_coordinates(origin)],
+            "terrain_error": event.get("terrain_error_sha256"),
+            "errors": [float(x) + 0.0 for x in star.get("astrometry_errors", ())],
+            "correlations": [
+                float(x) + 0.0 for x in star.get("astrometry_correlations", ())
+            ],
+        }
+    )
+
+
+def _fingerprint(inputs):
     encoded = json.dumps(inputs, sort_keys=True, allow_nan=False)
     return hashlib.sha256(encoded.encode()).hexdigest()
 
