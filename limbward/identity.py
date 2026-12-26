@@ -6,7 +6,7 @@ from functools import cache
 from importlib.metadata import PackageNotFoundError, distribution, version
 from pathlib import Path
 
-SOURCE = "https://github.com/jordens/grazetrace"
+SOURCE = "https://github.com/jordens/limbward"
 COPYRIGHT = "© 2026 Limbward contributors"
 
 

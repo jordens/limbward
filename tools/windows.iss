@@ -1,7 +1,7 @@
 [Setup]
 AppName=Limbward
 AppPublisher=Limbward contributors
-AppPublisherURL=https://github.com/jordens/grazetrace
+AppPublisherURL=https://github.com/jordens/limbward
 AppVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\Limbward
 PrivilegesRequired=lowest

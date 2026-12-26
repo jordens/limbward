@@ -25,7 +25,7 @@ dependencies = [
 limbward = "limbward.workbench:main"
 
 [project.urls]
-Source = "https://github.com/jordens/grazetrace"
+Source = "https://github.com/jordens/limbward"
 
 [dependency-groups]
 lint = ["ruff==0.16.6"]

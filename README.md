@@ -6,7 +6,7 @@ During a lunar graze, a star skims the Moon’s apparent edge (the limb). Lunar 
 
 ## Find a graze
 
-Browse the [2027 regional lunar graze calendars](https://jordens.github.io/grazetrace/calendars/). You can also generate a calendar for your own region and interval.
+Browse the [2027 regional lunar graze calendars](https://jordens.github.io/limbward/calendars/). You can also generate a calendar for your own region and interval.
 
 ```sh
 limbward search --year 2027 --bbox=-12,35,45,72 --output europe-2027.html
@@ -24,7 +24,7 @@ The first search caches the DE440s ephemeris and a fixed edition of the XZ80Q zo
 
 **If you received a field sheet**, open the HTML named for your station. It works offline. The timeline shows the array on one UTC scale. Select a contact time to highlight the crossing on the limb, timeline and terrain map. [Profile coordinates](docs/graze_geometry.md#angular-coordinates-on-the-station-profile) · [Timing uncertainties](docs/graze_geometry.md#uncertainty-on-the-stellar-cut)
 
-Preview [station B’s field sheet](https://jordens.github.io/grazetrace/) for the Berlin graze on 2026-12-30, calculated on native 60 m lunar terrain. Open the [Berlin station project](events/berlin.project.json) in the planner to explore and edit all seven sites. The [planning examples](events/README.md) include two more grazes to scout.
+Preview [station B’s field sheet](https://jordens.github.io/limbward/) for the Berlin graze on 2026-12-30, calculated on native 60 m lunar terrain. Open the [Berlin station project](events/berlin.project.json) in the planner to explore and edit all seven sites. The [planning examples](events/README.md) include two more grazes to scout.
 
 **From a checkout** (Python 3.11 or later), use PowerShell on Windows:
 
@@ -42,7 +42,7 @@ python3 -m venv .venv
 .venv/bin/limbward --open
 ```
 
-**From a packaged build**, run the Windows x64 installer and open Limbward from Start. On Linux, run `pipx install ./limbward-0.1.0-py3-none-any.whl` with the downloaded filename, then `limbward --open`. [Manual build artifacts](https://github.com/jordens/grazetrace/actions/workflows/test.yml?query=event%3Aworkflow_dispatch) · [Releases](https://github.com/jordens/grazetrace/releases)
+**From a packaged build**, run the Windows x64 installer and open Limbward from Start. On Linux, run `pipx install ./limbward-0.1.0-py3-none-any.whl` with the downloaded filename, then `limbward --open`. [Manual build artifacts](https://github.com/jordens/limbward/actions/workflows/test.yml?query=event%3Aworkflow_dispatch) · [Releases](https://github.com/jordens/limbward/releases)
 
 The planner opens in your browser. **Explore stations** calculates the Berlin example with the installed astronomy. **Project JSON** downloads the issued forecast. To resume your own work, choose **Open event or project…**. The console shows the address if you close the tab. Press Ctrl+C in the console to quit.
 
