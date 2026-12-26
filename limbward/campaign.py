@@ -89,6 +89,15 @@ def station_radial_rates(station):
     return None
 
 
+def stellar_cut(modes, shift):
+    """Encode the stellar uncertainty band on the campaign clock."""
+    return {
+        "time": (modes.time + shift).tolist(),
+        "sigma_m": np.linalg.norm(modes.height, axis=1).tolist(),
+        "max_along_seconds": float(np.linalg.norm(modes.delay, axis=1).max()),
+    }
+
+
 def measurement_record(measured: "StationMeasurements", shift):
     """Encode local measurements on the campaign clock using the existing project units."""
     timeline = measured.timeline

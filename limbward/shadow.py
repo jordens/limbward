@@ -123,6 +123,16 @@ def contact_radial_rates(time, clearance, intervals):
     return [[rate(d), rate(r)] for d, r in intervals]
 
 
+def linear_crossing(time, clearance, root, rate, span):
+    """Does the local clearance rate predict both flanks to within 25 percent?"""
+    edges = root + np.array([-span, span])
+    if edges[0] < time[0] or edges[1] > time[-1]:
+        return False
+    expected = rate * (edges - root)
+    actual = np.interp(edges, time, clearance)
+    return np.all(abs(actual - expected) <= 0.25 * abs(expected))
+
+
 def terrain_timing_scale(time, clearance, root, outward_m, disappearance):
     """Largest timing shift at ±outward_m on the two monotone limbs of this crossing."""
     shifts = []

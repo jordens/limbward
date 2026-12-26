@@ -11,8 +11,8 @@ from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from astropy.utils import iers
 
-from .astrometry import cut_errors, stellar_cut
-from .campaign import measurement_record
+from .astrometry import CatalogueErrors
+from .campaign import measurement_record, stellar_cut
 from .corridor import mean_limit, planning_corridor
 from .crests import projected_crests
 from .fetch import digest
@@ -259,9 +259,8 @@ class PreparedStation:
     def predict(self):
         """Contact measurements and ground offset on the shared campaign axes."""
         array = self.array
-        modes = self.modes
         measured = self.passage.measurements(
-            stellar=(array.error_grid, *modes) if modes is not None else None,
+            stellar=self.modes,
             height_errors=bool(array.error_hash and not array.error_warning),
         )
         record = measurement_record(measured, self.shift)
@@ -309,22 +308,20 @@ class StationArray:
         )
         self.error_hash, self.error_warning = error_hash, error_warning
         self.expected_error_hash = expected_error_hash
-        half_window = self.scan.half_window
-        self.error_grid = np.linspace(
-            -half_window, half_window, max(3, int(np.ceil(2 * half_window / 10)) + 1)
-        )
+        self.catalogue_errors = CatalogueErrors.from_catalogue(event["star"], epoch)
 
     def displacement(self, site):
         """ITRS displacement from the campaign origin in metres."""
         return site.itrs.cartesian.xyz.to_value(u.m) - self.origin_xyz
 
     def stellar_modes(self, point, instant):
-        return cut_errors(
-            self.event["star"],
-            self.epoch,
+        if self.catalogue_errors is None:
+            return None
+        return self.catalogue_errors.project(
             point,
-            instant + self.error_grid * u.s,
+            instant,
             self.scan.star,
+            self.scan.half_window,
             pressure_scale=self.scan.pressure_scale,
         )
 
@@ -448,7 +445,7 @@ def array_profile(
     cut = campaign_axes(origin, origin_time, star)
     modes = selected.modes if selected else array.stellar_modes(site, centre)
     if modes is not None:
-        cut["stellar_cut"] = stellar_cut(array.error_grid, shift, modes)
+        cut["stellar_cut"] = stellar_cut(modes, shift)
     if draw_crests:
         stride = scan.subdivisions if selected else 1
         receive = ephemeris_time(centre + seconds * u.s)

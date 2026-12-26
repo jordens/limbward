@@ -9,7 +9,7 @@ from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from rasterio.errors import RasterioIOError
 
-from .astrometry import contact_modes
+from .astrometry import StellarModes
 from .geometry import (
     REFERENCE_KM,
     closest_approach,
@@ -25,6 +25,7 @@ from .shadow import (
     dark_intervals,
     depth_meridians,
     interval_extrema,
+    linear_crossing,
     sample_limb,
     terrain_timing_scale,
 )
@@ -164,8 +165,10 @@ class StationPass:
     centre: Time
     timeline: StationTimeline
 
-    def measurements(self, *, stellar=None, height_errors=False) -> StationMeasurements:
-        """Measure on the local clock. Optional stellar modes are (time grid, delay, height)."""
+    def measurements(
+        self, *, stellar: StellarModes | None = None, height_errors=False
+    ) -> StationMeasurements:
+        """Measure on the local clock with optional stellar and terrain uncertainties."""
         timeline = self.timeline
         time, distance, dark = timeline.time, timeline.clearance, timeline.dark
         rates = contact_radial_rates(time, distance, dark)
@@ -207,7 +210,7 @@ class StationPass:
             fresnel=fresnel_times(self.scan.terrain, timeline, geometry, rates),
             terrain_errors=errors,
             terrain_warning=warning,
-            stellar_modes=contact_modes(time, distance, dark, *stellar)
+            stellar_modes=stellar.contact_shifts(time, distance, dark)
             if stellar is not None
             else None,
         )
@@ -318,8 +321,6 @@ def fresnel_times(terrain, timeline, geometry, rates):
         # Withhold the estimate at a turn, sharp corner or changing crossing speed.
         if abs(np.diff(np.arctan(gradients[:, j]))[0]) > np.radians(15):
             continue
-        predicted = np.array([-tau, tau]) * rate
-        actual = np.interp([left, right], time, distance)
-        if np.all(abs(actual - predicted) <= 0.25 * abs(predicted)):
+        if linear_crossing(time, distance, root, rate, tau):
             result[a][b] = float(tau)
     return result

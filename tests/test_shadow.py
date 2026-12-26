@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from limbward.astrometry import contact_modes
+from limbward.astrometry import CatalogueErrors, StellarModes
 from limbward.shadow import (
     contact_radial_rates,
     dark_intervals,
@@ -21,19 +21,25 @@ class StationTimeline(unittest.TestCase):
         self.assertEqual(terrain_timing_scale(time, distance, 1.5, 2, True), "turn")
         self.assertEqual(terrain_timing_scale(time, distance, 4, 1, False), "window")
 
+    def test_missing_and_incomplete_catalogue_errors(self):
+        self.assertIsNone(CatalogueErrors.from_catalogue({}, None))
+        with self.assertRaises(ValueError):
+            CatalogueErrors.from_catalogue({"astrometry_errors": [1] * 5}, None)
+
     def test_astrometry_keeps_common_time_shift_in_both_contacts(self):
         time = np.linspace(-2, 2, 401)
-        grid = np.array([-2, 2])
+        grid = np.array([-1, 1])
         # Slopes of the relief are +1 and -1 m/s. One shared mode
         # shifts time by 0.1 s and cut height by 0.02 m.
         delay = np.full((2, 1), 0.1)
         height = np.full((2, 1), 0.02)
-        modes = contact_modes(time, abs(time) - 1, [(-1, 1)], grid, delay, height)
-        np.testing.assert_allclose(modes, [[[-0.08], [-0.12]]])
-        modes = contact_modes(
-            time, abs(time) - 0.02, [(-0.02, 0.02)], grid, delay, height
-        )
-        self.assertEqual(modes, [[None, None]])
+        modes = StellarModes(grid, delay, height)
+        shifts = modes.contact_shifts(time, abs(time) - 1, [(-1, 1)])
+        np.testing.assert_allclose(shifts, [[[-0.08], [-0.12]]])
+        # A turn within three sigma, or outside the mode grid.
+        for width in (0.02, 1.5):
+            shifts = modes.contact_shifts(time, abs(time) - width, [(-width, width)])
+            self.assertEqual(shifts, [[None, None]])
 
     def test_clipped_window_and_short_flash(self):
         time = np.array([0, 1, 1.1, 1.2, 4])

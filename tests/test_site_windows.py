@@ -12,7 +12,7 @@ from astropy.utils import iers
 from matplotlib.markers import TICKUP
 from scipy.integrate import quad
 
-from limbward.astrometry import cut_errors
+from limbward.astrometry import CatalogueErrors
 from limbward.campaign import editable_project, issued_project, measurement_record
 from limbward.comparison import comparison_axes
 from limbward.fetch import KERNELS, default_data_directory
@@ -324,7 +324,8 @@ class StationWindows(unittest.TestCase):
             iers.conf.set_temp("auto_download", False),
             spice.KernelPool([str(DATA / k) for k in KERNELS]),
         ):
-            delay, height = cut_errors(catalogue, epoch, site, times, star)
+            errors = CatalogueErrors.from_catalogue(catalogue, epoch)
+            projected = errors.project(site, epoch, star, half_window=1)
             p, ray, _ = shadow_track(site, times, star)
             radial = unit(p[1])
             tangent = np.cross(ray[1], radial)
@@ -343,7 +344,7 @@ class StationWindows(unittest.TestCase):
                 trials.append([shift, delta @ radial - shift * (velocity @ radial)])
         jacobian = np.asarray(trials).T
         expected = jacobian @ [[1, -0.8], [-0.8, 1]] @ jacobian.T
-        modes = np.stack((delay[1], height[1]))
+        modes = np.stack((projected.delay[1], projected.height[1]))
         np.testing.assert_allclose(modes @ modes.T, expected, rtol=0.001)
 
     def test_selecting_distant_station_preserves_contacts(self):
