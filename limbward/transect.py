@@ -1,8 +1,80 @@
-"""Contact-count bands and placement limits of a projected graze profile."""
+"""Project the lunar skyline onto a ground transect and find placement bands."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
+from astropy import units as u
+
+from .geometry import RayTrack, ground_point, shadow_track, unit
+from .shadow import axis_angle, depth_meridians, sample_limb
+
+
+@dataclass(frozen=True)
+class GroundProfile:
+    """Local time and delay (s), skyline above the ray, depth and ground offset (m)."""
+
+    time: np.ndarray
+    relief: np.ndarray
+    depth: np.ndarray | None
+    offset: np.ndarray
+    delay: np.ndarray
+
+
+@dataclass(frozen=True)
+class Transect:
+    """Projection at local times (s) and unwrapped lunar angles (rad).
+
+    Scale is radial displacement per metre along the ground axis. The delay
+    gradient (s/m) follows the same lunar meridian where the scan is invertible.
+    """
+
+    time: np.ndarray
+    track: RayTrack
+    angle: np.ndarray
+    scale: np.ndarray
+    delay_gradient: np.ndarray
+
+    def profile(self, terrain, *, with_depth=False) -> GroundProfile:
+        """Sample the scan grid, optionally locating the crest for the field sheet."""
+        depth = np.empty_like(self.time, dtype=float) if with_depth else None
+        samples = sample_limb(terrain, self.track, depth=depth)
+        return self.project(self.time, samples.clearance, depth)
+
+    def project(self, time, clearance, depth=None) -> GroundProfile:
+        """Project ray minus skyline (m) at local times (s) within this transect."""
+        scale = np.interp(time, self.time, self.scale)
+        gradient = np.interp(time, self.time, self.delay_gradient)
+        relief = -clearance
+        offset = relief / scale
+        return GroundProfile(time, relief, depth, offset, offset * gradient)
+
+
+def transect_geometry(site, axis, centre, seconds, star, pressure_scale) -> Transect:
+    """Compare two rays 1 km apart. SPICE positions are in km, so scale is km/km."""
+    times = centre + seconds * u.s
+    track = shadow_track(site, times, star, pressure_scale=pressure_scale)
+    across = shadow_track(
+        ground_point(site, axis, 1000), times, star, pressure_scale=pressure_scale
+    )
+    projected = track.projected
+    scale = np.sum((across.projected - projected) * unit(projected), axis=1)
+    if np.min(scale) < 0.1:
+        raise ValueError("transect projection is ill-conditioned")
+    angle = axis_angle(*depth_meridians(*track))
+    angle_step = axis_angle(*depth_meridians(*across)) - angle
+    angle_step = (angle_step + np.pi) % (2 * np.pi) - np.pi
+    # Follow the same lunar meridian as the observer moves one kilometre.
+    # At a reversing scan the angle has no single local inverse over the window.
+    delay = np.zeros_like(scale)
+    if np.all(np.diff(angle) > 0) or np.all(np.diff(angle) < 0):
+        time_shift = -angle_step / np.gradient(angle, seconds)
+        radial_speed = np.gradient(np.linalg.norm(projected, axis=1), seconds)
+        matched_scale = scale + radial_speed * time_shift
+        if np.all(matched_scale >= 0.1):
+            scale = matched_scale
+            delay = time_shift / 1000
+    return Transect(seconds, track, angle, scale, delay)
 
 
 def crossing_bands(profile):

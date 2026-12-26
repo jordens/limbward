@@ -4,12 +4,17 @@ import numpy as np
 from astropy.time import Time
 
 from .campaign import station_code
-from .corridor import ground_point, mean_limit, transect_geometry
-from .geometry import geodetic_coordinates, location, pressure_ratio, propagated_star
+from .corridor import mean_limit
+from .geometry import (
+    geodetic_coordinates,
+    ground_point,
+    location,
+    pressure_ratio,
+    propagated_star,
+)
 from .ground import instrument_height, instrument_offset
-from .shadow import clearance
 from .station_prediction import closest_ray_height
-from .transect import interesting_span
+from .transect import interesting_span, transect_geometry
 
 
 def station_grid(profile, count, centre=None, spacing=None, minimum=None):
@@ -73,8 +78,8 @@ def propose_array(event, terrain, ground, settings, directory=None):
     )
     half = settings["half_window"]
     seconds = np.linspace(-half, half, int(np.ceil(2 * half / settings["step"])) + 1)
-    _, track, scale, _ = transect_geometry(site, axis, centre, seconds, star, pressure)
+    transect = transect_geometry(site, axis, centre, seconds, star, pressure)
     offsets, _ = station_grid(
-        -clearance(terrain, *track) / scale, event.get("station_count", 5)
+        transect.profile(terrain).offset, event.get("station_count", 5)
     )
     return array_sites(site, axis, offsets, event, ground, star, directory)

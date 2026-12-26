@@ -5,8 +5,7 @@ from astropy import units as u
 from shapely import LineString
 
 from .campaign import contact_indices
-from .corridor import ground_point
-from .geometry import shadow_track
+from .geometry import ground_point, shadow_track
 from .shadow import axis_angle, depth_meridians
 
 

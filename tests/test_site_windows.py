@@ -450,7 +450,7 @@ class StationWindows(unittest.TestCase):
         )
         with PlanningSession(DATA) as session:
             with patch(
-                "limbward.predict.placement_profile", side_effect=AssertionError
+                "limbward.predict.transect_geometry", side_effect=AssertionError
             ):
                 compact = session.predict(None, batch_input, project_only=True)
             editor = session.predict(None, batch_input, defer_terrain_map=True)

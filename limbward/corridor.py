@@ -6,48 +6,13 @@ from astropy.coordinates import EarthLocation
 
 from .geometry import (
     REFERENCE_KM,
+    ground_point,
     ground_transect,
     shadow_track,
     unit,
     visible_pointing,
 )
-from .shadow import axis_angle, clearance, depth_meridians
-from .transect import interesting_span
-
-
-def ground_point(site, direction, metres):
-    """Local tangent displacement projected back to the instrument's height."""
-    origin = site.get_itrs().cartesian.xyz.to_value(u.m).T
-    shifted = EarthLocation.from_geocentric(
-        *(origin + np.asarray(metres)[..., None] * direction).T, unit=u.m
-    )
-    return EarthLocation.from_geodetic(shifted.lon, shifted.lat, site.height)
-
-
-def transect_geometry(site, axis, centre, seconds, star, pressure_scale):
-    times = centre + seconds * u.s
-    track = shadow_track(site, times, star, pressure_scale=pressure_scale)
-    across = shadow_track(
-        ground_point(site, axis, 1000), times, star, pressure_scale=pressure_scale
-    )
-    projected = track.projected
-    scale = np.sum((across.projected - projected) * unit(projected), axis=1)
-    if np.min(scale) < 0.1:
-        raise ValueError("transect projection is ill-conditioned")
-    angle = axis_angle(*depth_meridians(*track))
-    angle_step = axis_angle(*depth_meridians(*across)) - angle
-    angle_step = (angle_step + np.pi) % (2 * np.pi) - np.pi
-    # Follow the same lunar meridian as the observer moves one kilometre.
-    # At a reversing scan the angle has no single local inverse over the window.
-    delay = np.zeros_like(scale)
-    if np.all(np.diff(angle) > 0) or np.all(np.diff(angle) < 0):
-        delay_per_km = -angle_step / np.gradient(angle, seconds)
-        radial_speed = np.gradient(np.linalg.norm(projected, axis=1), seconds)
-        matched_scale = scale + radial_speed * delay_per_km
-        if np.all(matched_scale >= 0.1):
-            scale = matched_scale
-            delay = delay_per_km / 1000
-    return times, track, scale, delay
+from .transect import interesting_span, transect_geometry
 
 
 def closest_approach(site, epoch, star, pressure_scale=1.0):
@@ -158,10 +123,8 @@ def planning_corridor(
         axis = ground_transect(
             point, epoch.reshape(1), star, pressure_scale=pressure_scale
         )
-        _, sightlines, scale, _ = transect_geometry(
-            point, axis, epoch, seconds, star, pressure_scale
-        )
-        bands.append(interesting_span(-clearance(terrain, *sightlines) / scale))
+        transect = transect_geometry(point, axis, epoch, seconds, star, pressure_scale)
+        bands.append(interesting_span(transect.profile(terrain).offset))
     xyz = track.get_itrs().cartesian.xyz.to_value(u.km).T
     lon, lat = track.lon.rad, track.lat.rad
     up = np.column_stack(

@@ -13,13 +13,7 @@ from astropy.utils import iers
 
 from .astrometry import cut_errors, stellar_cut
 from .campaign import measurement_record
-from .corridor import (
-    closest_approach,
-    ground_point,
-    mean_limit,
-    planning_corridor,
-    transect_geometry,
-)
+from .corridor import closest_approach, mean_limit, planning_corridor
 from .crests import projected_crests
 from .fetch import digest
 from .geometry import (
@@ -27,6 +21,7 @@ from .geometry import (
     RAY_MODEL,
     REFERENCE_KM,
     ephemeris_time,
+    ground_point,
     ground_transect,
     local_enu,
     location,
@@ -43,11 +38,11 @@ from .lighting import skyline_illumination
 from .map_scan import ground_scan, scan_clock
 from .observations import observed_profiles
 from .provenance import prediction_provenance
-from .shadow import axis_angle, depth_meridians, sample_limb
+from .shadow import axis_angle, depth_meridians
 from .sightline import sightline
 from .station_prediction import ContactScan, StationPass
 from .stations import array_sites, station_grid
-from .transect import crossing_bands
+from .transect import crossing_bands, transect_geometry
 
 
 def earth_orientation(epoch):
@@ -187,19 +182,6 @@ def station_terrain_map(event, terrain):
     )
     passage = scan.at_station(station, event["epoch"], Time(event["timeline_epoch"]))
     return lunar_map(terrain, project_limb(scan, passage, basis))
-
-
-def placement_profile(scan, seconds, track, cross_track_scale, passage):
-    """Project the reference skyline into offsets along the station transect."""
-    if passage is None:
-        depth = np.empty_like(seconds)
-        relief = -sample_limb(scan.terrain, track, depth=depth).clearance
-        return seconds, relief, depth, relief / cross_track_scale
-
-    timeline = passage.timeline
-    relief = -timeline.clearance
-    scale = np.interp(timeline.time, seconds, cross_track_scale)
-    return timeline.time, relief, timeline.depth, relief / scale
 
 
 def synoptic_tracks(stations, active, mean_angle):
@@ -435,22 +417,23 @@ def array_profile(
     local_zero = array.displacement(site) @ normal
     offset_scale = axis @ normal
     seconds = np.linspace(-half_window, half_window, scan.intervals + 1)
-    times, track, scale, delay = transect_geometry(
-        site, axis, centre, seconds, star, pressure_scale
+    transect = transect_geometry(site, axis, centre, seconds, star, pressure_scale)
+    if selected:
+        timeline = selected.passage.timeline
+        profile = transect.project(timeline.time, timeline.clearance, timeline.depth)
+    else:
+        profile = transect.profile(terrain, with_depth=True)
+    sphere_height = REFERENCE_KM - np.linalg.norm(transect.track.projected, axis=1)
+    terrain_height = profile.relief - 1000 * np.interp(
+        profile.time, seconds, sphere_height
     )
-    profile_seconds, relief, depth, profile = placement_profile(
-        scan, seconds, track, scale, selected.passage if selected else None
-    )
-    projected, ray, lunar_epochs = track
-    sphere_height = REFERENCE_KM - np.linalg.norm(projected, axis=1)
-    terrain_height = relief - 1000 * np.interp(profile_seconds, seconds, sphere_height)
     circumstances["skyline_above_sphere_m"] = [
         terrain_height.min(),
         terrain_height.max(),
     ]
     if stations is None:
         grid = {"count": event.get("station_count", 5), **(grid or {})}
-        offsets, placement = station_grid(profile, **grid)
+        offsets, placement = station_grid(profile.offset, **grid)
         sites = array_sites(site, axis, offsets, event, ground, star)
         stations = array.stations(sites, ground, reference)
     else:
@@ -463,10 +446,10 @@ def array_profile(
         cut["stellar_cut"] = stellar_cut(array.error_grid, shift, modes)
     if draw_crests:
         stride = scan.subdivisions if selected else 1
-        receive = ephemeris_time(times)
-        distance_km = spice.clight() * (receive - lunar_epochs)
-        plane_km = np.sqrt(distance_km**2 - np.sum(projected**2, axis=1))
-        angle = np.degrees(axis_angle(*depth_meridians(projected, ray, lunar_epochs)))
+        receive = ephemeris_time(centre + seconds * u.s)
+        distance_km = spice.clight() * (receive - transect.track.lunar_epochs)
+        plane_km = np.sqrt(distance_km**2 - np.sum(transect.track.projected**2, axis=1))
+        angle = np.degrees(transect.angle)
         angle += angle[0] % 360 - angle[0]
         cut["axis_angle_track"] = np.column_stack((seconds + shift, angle)).tolist()
         cut["height_arcsec_per_km"] = 3600 * np.degrees(
@@ -475,7 +458,10 @@ def array_profile(
         cut["profile_reference_distance_km"] = PROFILE_REFERENCE_DISTANCE_KM
         circumstances["skyline_sun_range_deg"], cut["skyline_sunlight"] = (
             skyline_illumination(
-                terrain, projected, ray, lunar_epochs, relief[::stride], depth[::stride]
+                terrain,
+                *transect.track,
+                profile.relief[::stride],
+                profile.depth[::stride],
             )
         )
         if event.get("observations"):
@@ -489,10 +475,8 @@ def array_profile(
         cut["crests"] = projected_crests(
             terrain,
             seconds + shift,
-            projected,
-            ray,
-            lunar_epochs,
-            relief,
+            *transect.track,
+            profile.relief,
             prominence=event.get("crest_prominence_m"),
         )
         active = product["active_station"]
@@ -506,13 +490,13 @@ def array_profile(
         )
         map_origin = EarthLocation.from_geodetic(origin.lon, origin.lat, site.height)
         midpoint, speed = scan_clock(product["stations"], clock_station.passage, normal)
-        along = (profile_seconds + shift - midpoint) * speed
+        along = (profile.time + shift - midpoint) * speed
         vertices = ground_scan(
             map_origin,
             normal,
             (centre, seconds),
             (np.radians(angle), (REFERENCE_KM - sphere_height) * 1000),
-            (profile_seconds, relief, along),
+            (profile.time, profile.relief, along),
             star,
             pressure_scale,
         )
@@ -530,18 +514,16 @@ def array_profile(
         "source": f"{terrain.description}.",
         **product,
         "closest_approach": centre.utc.isot + "Z",
-        "relief": relief.tolist(),
+        "relief": profile.relief.tolist(),
         "sphere_height_km": sphere_height.tolist(),
-        "limb_depth_km": (depth / 1000).tolist(),
+        "limb_depth_km": (profile.depth / 1000).tolist(),
         **cut,
         "circumstances": circumstances,
         "earth_orientation": earth_orientation(centre),
         "star": event["star"]["source"],
         "placement": placement,
         "station_step_seconds": 2 * half_window / (scan.intervals * scan.subdivisions),
-        "transect_delay_s": (
-            profile * np.interp(profile_seconds, seconds, delay)
-        ).tolist(),
+        "transect_delay_s": profile.delay.tolist(),
         "offset_reference": {
             "latitude": origin.lat.deg,
             "longitude": origin.lon.deg,
@@ -556,8 +538,8 @@ def array_profile(
         ],
         "profile": np.column_stack(
             (
-                profile_seconds + shift,
-                local_zero + profile * offset_scale,
+                profile.time + shift,
+                local_zero + profile.offset * offset_scale,
             )
         ).tolist(),
     }

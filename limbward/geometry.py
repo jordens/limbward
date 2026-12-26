@@ -349,6 +349,15 @@ def observing_circumstances(site, instant, star, catalogue, pressure_scale=1.0):
     }
 
 
+def ground_point(site, direction, metres):
+    """Local tangent displacement projected back to the instrument's height."""
+    origin = site.get_itrs().cartesian.xyz.to_value(u.m).T
+    shifted = EarthLocation.from_geocentric(
+        *(origin + np.asarray(metres)[..., None] * direction).T, unit=u.m
+    )
+    return EarthLocation.from_geodetic(shifted.lon, shifted.lat, site.height)
+
+
 def local_enu(site):
     """Local east, north, geodetic up unit vectors in terrestrial coordinates."""
     longitude, latitude, _ = site.to_geodetic()

@@ -12,9 +12,10 @@ from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from astropy.utils import iers
 
-from limbward.corridor import ground_point, mean_limit, transect_geometry
+from limbward.corridor import mean_limit
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.geometry import (
+    ground_point,
     location,
     observing_circumstances,
     propagated_star,
@@ -23,6 +24,7 @@ from limbward.geometry import (
     unit,
 )
 from limbward.shadow import axis_angle, depth_meridians
+from limbward.transect import transect_geometry
 
 DATA = default_data_directory()
 
@@ -36,25 +38,21 @@ class SpicaPath(unittest.TestCase):
         epoch = Time(event["epoch"])
         star = propagated_star(event["star"], epoch)
         seconds = np.arange(-120, 121, 2)
-        offset_m = -2000
+        offset = -2000
         with (
             iers.conf.set_temp("auto_download", False),
             spice.KernelPool([str(DATA / k) for k in KERNELS]),
         ):
             site, centre, axis = mean_limit(location(event["reference"]), epoch, star)
-            times, reference, scale, delay = transect_geometry(
-                site, axis, centre, seconds, star, 1
-            )
-            displaced = shadow_track(
-                ground_point(site, axis, offset_m), times + offset_m * delay * u.s, star
-            )
-            angle_change = axis_angle(*depth_meridians(*displaced)) - axis_angle(
-                *depth_meridians(*reference)
-            )
-        radius_km = np.linalg.norm(reference[0], axis=1)
-        np.testing.assert_allclose(angle_change * radius_km * 1000, 0, atol=2)
-        radius_change_m = 1000 * (np.linalg.norm(displaced[0], axis=1) - radius_km)
-        np.testing.assert_allclose(radius_change_m, offset_m * scale, atol=2)
+            transect = transect_geometry(site, axis, centre, seconds, star, 1)
+            times = centre + (seconds + offset * transect.delay_gradient) * u.s
+            displaced = shadow_track(ground_point(site, axis, offset), times, star)
+            angle_change = axis_angle(*depth_meridians(*displaced)) - transect.angle
+        radius = transect.track.radius
+        np.testing.assert_allclose(angle_change * radius, 0, atol=2)
+        # A skyline at the displaced ray must project back to that observer.
+        profile = transect.project(seconds, radius - displaced.radius)
+        np.testing.assert_allclose(profile.offset, offset, atol=2)
 
     def test_published_solar_cusps(self):
         star = json.loads(Path("benchmarks/spica-2024.json").read_text())["star"]

@@ -12,9 +12,8 @@ from matplotlib import get_data_path
 from .campaign import issued_project
 from .comparison import comparison_figure
 from .contact_table import contact_table
-from .corridor import ground_point
 from .figures import station_labels, stations_outermost_first
-from .geometry import fresnel_length, local_enu, location, unit
+from .geometry import fresnel_length, ground_point, local_enu, location, unit
 from .ground import instrument_offset
 from .identity import generator, prediction_build
 from .landmarks import station_landmarks
