@@ -13,6 +13,7 @@ from astropy.utils import iers
 
 from .campaign import editable_project, issued_project, sampling_settings
 from .fetch import KERNELS, astronomy_inputs, verify_astronomy
+from .frame import CampaignFrame
 from .geometry import RAY_MODEL
 from .ground import (
     deployment_rasters,
@@ -20,9 +21,10 @@ from .ground import (
     height_rasters,
     instrument_offset,
     resolve_stations,
+    station_aperture,
     validate_instrument,
 )
-from .predict import CampaignFrame, event_corridor, station_terrain_map
+from .predict import event_corridor, predict, station_terrain_map
 from .preparation import extend_terrain, resolve_terrain, track_preview
 from .provenance import (
     astrometric_state,
@@ -163,13 +165,15 @@ class PlanningSession:
             terrain = self._lunar_terrain(event["terrain"], event["terrain_sha256"])
             sites = event["stations"]
             active = event["active_station"]
-            frame = CampaignFrame(
-                event,
-                terrain,
-                self._survey(event, "ground"),
-                self._survey(event, "surface"),
+            ground = self._survey(event, "ground")
+            view = predict(
+                CampaignFrame(event, terrain),
+                [station_aperture(s, ground) for s in sites],
+                active,
+                surfaces=self._survey(event, "surface"),
+                issued=issued,
+                defer_terrain_map=True,
             )
-            view = frame.predict(sites, active, issued=issued, defer_terrain_map=True)
             view["inputs"] = {"event": event}
             view["issued_project"] = project
             view["corridor"] = self._corridor(
@@ -226,12 +230,12 @@ class PlanningSession:
             event["sampling"] = settings
             ground = self._survey(event, "ground")
             surfaces = self._survey(event, "surface")
-            frame = CampaignFrame(event, terrain, ground, surfaces)
+            frame = CampaignFrame(event, terrain)
             placement = None
             if sites is None:
                 # Batch mean-limb placement uses only the configured local rasters.
                 directory = None if mean_limb else self.data_directory
-                sites, placement = propose_array(frame, grid, directory)
+                sites, placement = propose_array(frame, grid, ground, directory)
             sites, active = resolve_stations(event, sites, ground, self.data_directory)
             if estimate_height:
                 active = estimate_station_height(
@@ -241,9 +245,11 @@ class PlanningSession:
                 sites = [
                     active if site["name"] == active["name"] else site for site in sites
                 ]
-            updated = frame.predict(
-                sites,
+            updated = predict(
+                frame,
+                [station_aperture(s, ground) for s in sites],
                 None if mean_limb else active["name"],
+                surfaces=surfaces,
                 placement=placement if mean_limb else None,
                 project_only=project_only,
                 defer_terrain_map=defer_terrain_map,

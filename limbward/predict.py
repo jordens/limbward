@@ -1,8 +1,4 @@
-"""Prepare a nominal terrain transect for an event near a known grazing limit."""
-
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from functools import cached_property
+"""Assemble station measurements, portable predictions and optional report geometry."""
 
 import numpy as np
 import spiceypy as spice
@@ -10,11 +6,11 @@ from astropy import units as u
 from astropy.time import Time
 from astropy.utils import iers
 
-from .astrometry import CatalogueErrors, StellarModes
 from .campaign import measurement_record, stellar_cut
-from .corridor import mean_limit, planning_corridor
+from .corridor import planning_corridor
 from .crests import projected_crests
 from .fetch import digest
+from .frame import CampaignFrame, earth_orientation
 from .geometry import (
     PROFILE_REFERENCE_DISTANCE_KM,
     RAY_MODEL,
@@ -22,7 +18,6 @@ from .geometry import (
     closest_approach,
     ephemeris_time,
     ground_point,
-    ground_transect,
     local_enu,
     location,
     observing_circumstances,
@@ -31,28 +26,15 @@ from .geometry import (
     shadow_track,
     stellar_ray,
     target_pointing,
-    unit,
 )
-from .ground import station_aperture
 from .lighting import skyline_illumination
 from .map_scan import ground_scan
 from .observations import observed_profiles
 from .provenance import prediction_provenance
 from .shadow import axis_angle, depth_meridians
 from .sightline import sightline
-from .station_prediction import ContactScan, StationPass
+from .station_prediction import ContactScan
 from .transect import crossing_bands
-
-
-def earth_orientation(epoch):
-    _, status = epoch.get_delta_ut1_utc(return_status=True)
-    if status < 0:
-        raise ValueError("event is outside Earth-orientation table coverage")
-    return {
-        iers.FROM_IERS_B: "final",
-        iers.FROM_IERS_A: "rapid",
-        iers.FROM_IERS_A_PREDICTION: "forecast",
-    }[int(status)]
 
 
 def daily_orientation_error(table, day, field, unit):
@@ -119,31 +101,6 @@ def station_record(name, site, offset):
     }
 
 
-def scan_tangent(radial, starward):
-    """Orient the central limb tangent along three successive samples in one frame."""
-    tangent = unit(np.cross(starward[1], radial[1]))
-    if (radial[2] - radial[0]) @ tangent < 0:
-        tangent = -tangent
-    return tangent
-
-
-def nearest_utc_minute(instant):
-    """Choose the nearer civil minute boundary, including across a leap second."""
-    utc = instant.utc.ymdhms
-    minute = datetime(utc.year, utc.month, utc.day, utc.hour, utc.minute, tzinfo=UTC)
-    start, end = Time([minute, minute + timedelta(minutes=1)])
-    length = round((end - start).sec)
-    return start if utc.second < length / 2 else end
-
-
-def reference_basis(origin, origin_time, star):
-    """Orient the lunar map at closest approach to the campaign's WGS84 origin."""
-    radial, rays = depth_meridians(
-        *shadow_track(origin, origin_time + np.arange(-1, 2) * u.s, star)
-    )
-    return np.stack((radial[1], scan_tangent(radial, rays), rays[1]))
-
-
 def campaign_axes(origin, origin_time, star, basis):
     ref_radial = basis[0]
     receive = ephemeris_time(origin_time)
@@ -162,10 +119,12 @@ def campaign_axes(origin, origin_time, star, basis):
     }
 
 
-def render_station_map(passage, basis, shift):
+def render_station_map(frame, station):
     from .lunar_map import lunar_map, project_limb
 
-    return lunar_map(passage.scan.terrain, project_limb(passage, basis, shift))
+    return lunar_map(
+        frame.scan.terrain, project_limb(station.passage, frame.basis, station.shift)
+    )
 
 
 def station_terrain_map(event, terrain):
@@ -175,17 +134,8 @@ def station_terrain_map(event, terrain):
     )
     if station is None:
         raise ValueError("Select a station in the current array.")
-    epoch = Time(event["epoch"])
-    star = propagated_star(event["star"], epoch)
-    seed = location(event.get("array_reference", event["reference"]))
-    origin, instant, _ = mean_limit(seed, epoch, star)
-    basis = reference_basis(origin, instant, star)
-    scan = ContactScan.from_sampling(
-        terrain, star, event["sampling"], pressure_ratio(event)
-    )
-    passage = scan.at_station(station, event["epoch"])
-    shift = (passage.centre - Time(event["timeline_epoch"])).to_value(u.s)
-    return render_station_map(passage, basis, shift)
+    frame = CampaignFrame(event, terrain)
+    return render_station_map(frame, frame.at_station(station))
 
 
 def synoptic_tracks(stations, active, mean_angle):
@@ -238,199 +188,99 @@ def synoptic_tracks(stations, active, mean_angle):
     }
 
 
-@dataclass(frozen=True)
-class Station:
-    """An aperture and its passage on the shared campaign clock."""
-
-    aperture: dict
-    passage: StationPass
-    shift: float
-    modes: StellarModes | None
-
-    @property
-    def contacts(self):
-        """Unclipped contact times on the campaign clock."""
-        curve = self.passage.curve
-        return curve.endpoints[curve.contacts] + self.shift
-
-    def profile(self):
-        """Project the solved clearance on this aperture's local ground axis."""
-        passage = self.passage
-        scan = passage.scan
-        axis = ground_transect(
-            passage.site,
-            passage.centre.reshape(1),
-            scan.star,
-            pressure_scale=scan.pressure_scale,
-        )
-        transect = scan.transect(passage.site, axis, passage.centre)
-        curve = passage.curve
-        return transect, transect.project(curve.time, curve.value, passage.depth)
+def height_error_grid(event, terrain):
+    """Check the optional error grid against the plan before measuring timing errors."""
+    error_hash = None
+    error_warning = None
+    try:
+        if terrain.error_path is not None and terrain.error_path.is_file():
+            error_hash = digest(terrain.error_path)
+    except OSError as exc:
+        error_warning = str(exc)
+    expected_error_hash = event.get("terrain_error_sha256", error_hash)
+    if expected_error_hash != error_hash:
+        error_warning = "The lunar height-error grid differs from the saved plan."
+    return expected_error_hash, error_warning
 
 
-class CampaignFrame:
-    """Shared campaign frame, uncertainty inputs and aperture measurements."""
+def measure(station, height_errors, warning):
+    """Issue local contact measurements on the campaign clock and ground axis."""
+    measured = station.passage.measurements(
+        stellar=station.modes, height_errors=height_errors
+    )
+    record = measurement_record(measured, station.shift)
+    if warning:
+        record["terrain_error_warning"] = warning
+    record["offset"] = float(station.offset)
+    return record
 
-    def __init__(self, event, terrain, ground=(), surfaces=()):
-        self.ground, self.surfaces = ground, surfaces
-        self.event = event
-        pressure_scale = pressure_ratio(event)
-        epoch = Time(event["epoch"])
-        # Reject an out-of-range search before solving the limit.
-        earth_orientation(epoch)
-        error_hash = None
-        error_warning = None
-        try:
-            if terrain.error_path is not None and terrain.error_path.is_file():
-                error_hash = digest(terrain.error_path)
-        except OSError as exc:
-            error_warning = str(exc)
-        expected_error_hash = event.get("terrain_error_sha256", error_hash)
-        if expected_error_hash != error_hash:
-            error_warning = "The lunar height-error grid differs from the saved plan."
-        star = propagated_star(event["star"], epoch)
-        seed = location(event.get("array_reference", event["reference"]))
-        # Standard air fixes the campaign axes across edits to measured pressure.
-        origin, origin_time, normal = mean_limit(seed, epoch, star)
-        anchor = (
-            Time(event["timeline_epoch"])
-            if event.get("timeline_epoch")
-            else nearest_utc_minute(origin_time)
-        )
-        anchor.precision = 6
-        self.epoch, self.anchor = epoch, anchor
-        self.origin, self.origin_time, self.normal = origin, origin_time, normal
-        self.origin_xyz = origin.itrs.cartesian.xyz.to_value(u.m)
-        self.scan = ContactScan.from_sampling(
-            terrain, star, event["sampling"], pressure_scale
-        )
-        self.use_height_errors = bool(error_hash and not error_warning)
-        self.error_warning = error_warning
-        self.expected_error_hash = expected_error_hash
-        self.catalogue_errors = CatalogueErrors.from_catalogue(event["star"], epoch)
 
-    @cached_property
-    def basis(self):
-        return reference_basis(self.origin, self.origin_time, self.scan.star)
-
-    @cached_property
-    def placement_axis(self):
-        """Use measured air for placement while the campaign origin stays fixed."""
-        site, centre, axis = self.origin, self.origin_time, self.normal
-        if self.scan.pressure_scale != 1:
-            seed = location(self.event.get("array_reference", self.event["reference"]))
-            site, centre, axis = mean_limit(
-                seed,
-                self.epoch,
-                self.scan.star,
-                pressure_scale=self.scan.pressure_scale,
-            )
-        return site, axis, centre
-
-    @cached_property
-    def mean_transect(self):
-        return self.scan.transect(*self.placement_axis)
-
-    @cached_property
-    def mean_profile(self):
-        return self.mean_transect.profile(self.scan.terrain, with_depth=True)
-
-    def displacement(self, site):
-        """ITRS displacement from the campaign origin in metres."""
-        return site.itrs.cartesian.xyz.to_value(u.m) - self.origin_xyz
-
-    def stellar_modes(self, point, instant):
-        if self.catalogue_errors is None:
-            return None
-        return self.catalogue_errors.project(
-            point,
-            instant,
-            self.scan.star,
-            self.scan.half_window,
-            pressure_scale=self.scan.pressure_scale,
-        )
-
-    def measure(self, station):
-        """Issue local contact measurements on the campaign clock and ground axis."""
-        measured = station.passage.measurements(
-            stellar=station.modes, height_errors=self.use_height_errors
-        )
-        record = measurement_record(measured, station.shift)
-        if self.error_warning:
-            record["terrain_error_warning"] = self.error_warning
-        record["offset"] = float(self.displacement(station.passage.site) @ self.normal)
-        return record
-
-    def predict(
-        self,
-        sites,
-        active=None,
-        *,
-        issued=None,
-        placement=None,
-        project_only=False,
-        defer_terrain_map=False,
+def predict(
+    frame,
+    sites,
+    active=None,
+    *,
+    surfaces=(),
+    issued=None,
+    placement=None,
+    project_only=False,
+    defer_terrain_map=False,
+):
+    """Use resolved apertures for an issued project or a report at the selected site."""
+    if (issued is not None or active is not None) and not any(
+        site["name"] == active for site in sites
     ):
-        """Use resolved apertures for an issued project or a report at the selected site."""
-        if (issued is not None or active is not None) and not any(
-            site["name"] == active for site in sites
-        ):
-            raise ValueError("Choose a station in the issued array.")
-        stations = {}
-        records = []
-        for site in sites:
-            name = site["name"]
-            aperture = station_aperture(site, self.ground)
-            passage = self.scan.at_station(aperture, self.event["epoch"])
-            shift = (passage.centre - self.anchor).to_value(u.s)
-            modes = (
-                self.stellar_modes(passage.site, passage.centre)
-                if issued is None or name == active
-                else None
-            )
-            station = stations[name] = Station(aperture, passage, shift, modes)
-            result = (
-                issued["stations"][name]
-                if issued is not None
-                else self.measure(station)
-            )
-            record = aperture | result
-            if active is None or name == active:
-                record["sightline"] = sightline(
-                    passage.coords,
-                    passage.centre.utc.isot,
-                    self.scan.half_window,
-                    self.scan.star,
-                    tuple(self.surfaces)
-                    if record["height_source"] != "reference"
-                    else (),
-                )
-            records.append(record)
-        product = {
-            "ray_model": RAY_MODEL,
-            "provenance": issued["provenance"]
+        raise ValueError("Choose a station in the issued array.")
+    if issued is None:
+        error_hash, warning = height_error_grid(frame.event, frame.scan.terrain)
+    else:
+        error_hash, warning = frame.event.get("terrain_error_sha256"), None
+    height_errors = bool(error_hash and not warning)
+    stations = {}
+    records = []
+    for aperture in sites:
+        name = aperture["name"]
+        station = stations[name] = frame.at_station(
+            aperture, stellar=issued is None or name == active
+        )
+        passage = station.passage
+        result = (
+            issued["stations"][name]
             if issued is not None
-            else prediction_provenance(
-                self.scan.terrain,
-                self.event.get("astronomy_sha256", {}),
-                stellar_epoch_utc=self.event["epoch"],
-                used_height_errors=self.use_height_errors,
-            ),
-            "terrain_error_sha256": self.expected_error_hash,
-            "epoch": self.anchor.utc.isot + "Z",
-            "stations": records,
-            "active_station": active,
-        }
-
-        if project_only:
-            return product
-        product.update(array_profile(self, stations, active, placement))
-        if active is not None and not defer_terrain_map:
-            selected = stations[active]
-            product.update(
-                render_station_map(selected.passage, self.basis, selected.shift)
+            else measure(station, height_errors, warning)
+        )
+        record = aperture | result
+        if active is None or name == active:
+            record["sightline"] = sightline(
+                passage.coords,
+                passage.centre.utc.isot,
+                frame.scan.half_window,
+                frame.scan.star,
+                tuple(surfaces) if record["height_source"] != "reference" else (),
             )
+        records.append(record)
+    product = {
+        "ray_model": RAY_MODEL,
+        "provenance": issued["provenance"]
+        if issued is not None
+        else prediction_provenance(
+            frame.scan.terrain,
+            frame.event.get("astronomy_sha256", {}),
+            stellar_epoch_utc=frame.event["epoch"],
+            used_height_errors=height_errors,
+        ),
+        "terrain_error_sha256": error_hash,
+        "epoch": frame.anchor.utc.isot + "Z",
+        "stations": records,
+        "active_station": active,
+    }
+
+    if project_only:
         return product
+    product.update(array_profile(frame, stations, active, placement))
+    if active is not None and not defer_terrain_map:
+        product.update(render_station_map(frame, stations[active]))
+    return product
 
 
 def ground_projection(array, stations, transect, profile, selected):
@@ -468,7 +318,7 @@ def ground_projection(array, stations, transect, profile, selected):
         result["map_scan"] = {
             "points": vertices,
             "epoch": centre.utc.isot + "Z",
-            "height_m": selected.aperture["height"]
+            "height_m": selected.passage.coords[2]
             if selected
             else round(site.height.to_value(u.m), 3),
             "dark_bearing": (azimuth + 180) % 360,

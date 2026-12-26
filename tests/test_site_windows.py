@@ -18,6 +18,7 @@ from limbward.clearance import Clearance
 from limbward.comparison import comparison_axes
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.figures import report_figure
+from limbward.frame import CampaignFrame, earth_orientation, nearest_utc_minute
 from limbward.geometry import (
     atmospheric_offset,
     bright_limb_gap,
@@ -27,13 +28,9 @@ from limbward.geometry import (
     shadow_track,
     unit,
 )
+from limbward.ground import station_aperture
 from limbward.observations import observed_profiles
-from limbward.predict import (
-    CampaignFrame,
-    earth_orientation,
-    nearest_utc_minute,
-    orientation_scales,
-)
+from limbward.predict import orientation_scales, predict
 from limbward.profile import draw_terrain_profile, focus_contacts, profile_figure
 from limbward.report_notes import astrometry_notes
 from limbward.session import PlanningSession
@@ -401,19 +398,24 @@ class StationWindows(unittest.TestCase):
             iers.conf.set_temp("auto_download", False),
             spice.KernelPool([str(DATA / k) for k in KERNELS]),
         ):
+            apertures = [station_aperture(site, ()) for site in sites]
             views = [
-                CampaignFrame(
-                    dict(event, timeline_epoch=event["epoch"])
-                    if active is sites[0]
-                    else event,
-                    terrain,
-                ).predict(sites, active["name"])
+                predict(
+                    CampaignFrame(
+                        dict(event, timeline_epoch=event["epoch"])
+                        if active is sites[0]
+                        else event,
+                        terrain,
+                    ),
+                    apertures,
+                    active["name"],
+                )
                 for active in sites
             ]
             nearby = dict(sites[0], name="Ground", height=0, height_source="manual")
             nearby.pop("mapped_surface")
-            local = CampaignFrame(event, terrain).predict(
-                [sites[0], nearby], nearby["name"]
+            local = predict(
+                CampaignFrame(event, terrain), [apertures[0], nearby], nearby["name"]
             )
             self.assertEqual(local["map_scan"]["height_m"], nearby["height"])
             # The independent station clock must recover the plotted UTCs.

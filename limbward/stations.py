@@ -45,7 +45,7 @@ class StationGrid:
         return offsets, rule
 
 
-def propose_array(frame, grid, directory=None):
+def propose_array(frame, grid, ground, directory=None):
     """Place and name apertures outermost first on the adopted mean-limb transect."""
     event, scan = frame.event, frame.scan
     offsets, placement = grid.offsets(
@@ -62,7 +62,7 @@ def propose_array(frame, grid, directory=None):
         sites.append(
             instrument_height(
                 station,
-                frame.ground,
+                ground,
                 event["reference"]["height"],
                 event["instrument_offset_m"],
                 directory,
