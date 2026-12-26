@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Scout the graze limit{% endblock %}
+{% block title %}Scout observing sites{% endblock %}
 {% block styles %}
   {{ stylesheet("vendor/leaflet/leaflet.css") }}
   {{ stylesheet("static/scout.css") }}
 {% endblock %}
 {% block content %}
-  <a href="/">Events</a>
+  <a class="events-link" href="/">Events</a>
   <h1>{{ target_heading(payload.event) }}</h1>
   {% with event=payload.event %}
     {% include "reported-stations.html" %}
@@ -14,10 +14,12 @@
       <p>This track uses the catalogue position at epoch {{ event.star.epoch_year }} with zero proper motion.</p>
     {% endif %}
   {% endwith %}
-  <p>Click the map to choose where to place stations. The line shows the graze limit for a smooth Moon. Times mark closest approach in UTC. Station predictions use the lunar terrain selected below.</p>
+  <p>Select a stretch along the smooth-Moon graze limit. Times show closest approach (UTC).</p>
   <div id="map" aria-label="Regional graze limit"></div>
-  <p id="loc"></p>
-  <button type="button" id="select-centre">Select stretch at map centre</button>
+  <div class="controls selection">
+    <p id="loc" aria-live="polite"></p>
+    <button type="button" id="select-centre">Select near map centre</button>
+  </div>
   <form id="plan-stretch" data-progress="Checking lunar terrain coverage for the selected stretch…" class="controls" action="/plan?selected" method="post">
     <input type="hidden" name="plan">
     <label>
@@ -27,11 +29,11 @@
     <label>
       Lunar terrain
       <select id="model" name="model">
-        <option value="auto">Automatic · 60 m polar terrain where available</option>
-        <option value="global"{% if global_terrain %} selected{% endif %}>Global · coarse terrain preview</option>
+        <option value="auto">Automatic · 60 m polar grid if available</option>
+        <option value="global"{% if global_terrain %} selected{% endif %}>Global · coarse preview</option>
       </select>
     </label>
-    <button disabled>{{ "Replace stations and predict contacts" if payload.event.stations is defined else "Place stations and predict contacts" }}</button>
+    <button class="primary" disabled>{{ "Replace stations and predict contacts" if payload.event.stations is defined else "Place stations and predict contacts" }}</button>
     <button type="button" id="save-project" disabled{% if payload.event.stations is defined %} hidden{% endif %}>{{ save_label }}</button>
     <output aria-live="polite"></output>
   </form>

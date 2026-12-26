@@ -1,7 +1,7 @@
 body {
   max-width: 48rem;
 }
-label {
+form label {
   display: block;
   margin: 0.7rem 0;
 }
@@ -11,6 +11,54 @@ output {
 li {
   margin: 0.4rem 0;
 }
+nav {
+  line-height: 1.9;
+}
+main form {
+  margin: 1rem 0;
+  padding: 1rem 0;
+  border-block: 1px solid #87958f80;
+}
+main form label {
+  margin: 0;
+  font-weight: 600;
+}
+main form small {
+  display: block;
+  margin-top: 0.45rem;
+}
+.events {
+  padding: 0;
+  list-style: none;
+}
+.events li {
+  margin-bottom: 1rem;
+}
 input[type="file"] {
-  margin-top: 0.5rem;
+  margin-top: 0.45rem;
+}
+input[type="text"],
+#target {
+  box-sizing: border-box;
+  padding: 0.3rem;
+}
+fieldset {
+  min-width: 0;
+  margin: 1rem 0;
+}
+fieldset label {
+  margin: 0;
+  min-width: 0;
+}
+fieldset input {
+  display: block;
+  width: 8.5rem;
+}
+fieldset .controls {
+  margin-top: 0.6rem;
+  align-items: end;
+}
+summary {
+  cursor: pointer;
+  color: light-dark(#21564e, #96d8c6);
 }

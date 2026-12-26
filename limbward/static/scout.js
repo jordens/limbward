@@ -33,7 +33,7 @@ const layers = L.control
   .layers(
     { OpenStreetMap: streets },
     { "Regional night lights · 2016": lights },
-    { collapsed: false },
+    { collapsed: matchMedia("(max-width: 48rem)").matches },
   )
   .addTo(map);
 const aerial = aerialLayer(campaign, statusOutput);
@@ -99,6 +99,7 @@ function select(index) {
   ]);
   const date = new Date(secs * 1000).toISOString().slice(0, 10);
   document.querySelector("#loc").textContent =
+    "Selected stretch · " +
     date +
     " " +
     utc(secs) +
@@ -106,9 +107,9 @@ function select(index) {
     lat.toFixed(4) +
     "°, " +
     marker.getLatLng().wrap().lng.toFixed(4) +
-    "° · Star altitude " +
+    "° · Star alt " +
     alt.toFixed(1) +
-    "°, azimuth " +
+    "°, az " +
     az.toFixed(0) +
     "°";
 }

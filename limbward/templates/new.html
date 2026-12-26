@@ -4,26 +4,30 @@
   {{ stylesheet("static/forms.css") }}
 {% endblock %}
 {% block content %}
-  <a href="/">Events</a>
+  <a class="events-link" href="/">Events</a>
   <h1>New project</h1>
   <form data-progress="Calculating the regional graze limit…" action="/plan" method="post">
     <label>
       Target
       <input id="target"
              list="known"
-             placeholder="ZC, SAO, Gaia or loaded target"
+             placeholder="ZC, XZ, SAO, Gaia or a listed star"
              size="38"
              required>
     </label>
     <datalist id="known"></datalist>
-    <small>Use ZC or XZ for the lunar catalogue. For an SAO number, “SAO 138464” requests Gaia and “XZ80Q SAO 138464” requests the lunar catalogue. Gaia DR3 and DR4 designations are also accepted. <a id="target-lookup" href="https://simbad.cfa.harvard.edu/simbad/sim-fid" target="_blank" rel="noopener">Check identifiers in SIMBAD</a>.</small>
+    <details>
+      <summary>Star identifiers and catalogues</summary>
+      <p>Use ZC or XZ for the lunar catalogue, or a Gaia DR3 or DR4 designation. For an SAO number, “SAO 138464” requests Gaia and “XZ80Q SAO 138464” requests the lunar catalogue.</p>
+      <a id="target-lookup" href="https://simbad.cfa.harvard.edu/simbad/sim-fid" target="_blank" rel="noopener">Check identifiers in SIMBAD ↗</a>
+    </details>
     <label>
       Approximate graze time (UTC)
       <input id="epoch" type="text" placeholder="YYYY-MM-DD HH:MM" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?Z?" required>
     </label>
     <fieldset>
       <legend>Position near the graze (optional)</legend>
-      <small>Leave both coordinates blank to search for a graze within one hour of the entered time.</small>
+      <small>Without coordinates, Limbward searches up to one hour before and after the entered time.</small>
       <div class="controls">
         <label>
           Latitude (°)
@@ -44,7 +48,7 @@
     </fieldset>
     <input type="hidden" name="plan">
     <p>
-      <button>Scout observing sites</button>
+      <button class="primary">Scout observing sites</button>
       <button value="save">{{ save_label }}</button>
     </p>
   </form>

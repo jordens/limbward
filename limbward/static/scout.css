@@ -5,9 +5,25 @@ p {
   margin: 0.5rem 0;
 }
 #map {
-  height: 65vh;
+  height: calc(100svh - 19rem);
   min-height: 18rem;
   background: #efefea;
+}
+.selection {
+  margin: 0.6rem 0;
+  justify-content: space-between;
+}
+#loc {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+#plan-stretch label {
+  min-width: 0;
+}
+@media (max-width: 48rem) {
+  #map {
+    height: calc(100svh - 28rem);
+  }
 }
 .track-tick {
   background: white;

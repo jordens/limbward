@@ -6,8 +6,11 @@
 {% block content %}
   <main>
     <h1>Grazing lunar occultations</h1>
-    <p>Choose an event, compare observing sites and predict when the star disappears and reappears at the lunar limb.</p>
-    <p><a href="/new">New project</a> · <a href="https://jordens.github.io/limbward/calendars/">Browse occultation calendars</a></p>
+    <p>Compare observing sites and predict when a star disappears and reappears at the lunar limb.</p>
+    <nav aria-label="Find an event">
+      <a href="/new">New project</a> from a star and approximate time<br>
+      <a href="https://jordens.github.io/limbward/calendars/">Browse occultation calendars ↗</a> by date and region
+    </nav>
     <form action="/plan?import" method="post" enctype="multipart/form-data" data-progress="Reading the event and station data…">
       {% if native %}
         <button formaction="/plan?open" name="open" value="1">Open event or project…</button>
@@ -18,7 +21,7 @@
                name="file"
                accept=".json,.txt,application/json,text/plain">
       {% endif %}
-      <small>Limbward JSON · Occult path or RASC annual graze table (.txt) · <a href="https://occultations.org/observing/occultation-predictions/">IOTA prediction sources ↗</a></small>
+      <small>Limbward project (.json), Occult path or RASC annual graze table (.txt) · <a href="https://occultations.org/observing/occultation-predictions/">IOTA predictions ↗</a></small>
     </form>
     {% if error %}<p role="alert">{{ error }}</p>{% endif %}
     <output class="progress" aria-live="polite"></output>
@@ -32,19 +35,21 @@
     {% endif %}
     {% if groups %}
       <h2>{{ "Example project" if example_project else "Events" }}</h2>
-      <ul>
+      <ul class="events">
         {% for group in groups %}
           <li>
-            {{ group.title }} · {{ group.date }}
-            · <a href="{{ group.scout_url }}" data-progress="Calculating the regional graze limit…">Scout observing sites</a>
-            {% for label, url in group.plans %}
-              · <a href="{{ url }}" data-progress="Reading station positions and predicted contacts…">{{ "Explore stations" if example_project else label }}</a>
-            {% endfor %}
-            {% if example_project %}
-              · <a href="/{{ example_project }}" download>Project JSON</a>
-            {% else %}
-              · <a href="{{ group.event_url }}" download>Event JSON</a>
-            {% endif %}
+            <strong>{{ group.date }} · {{ group.title }}</strong>
+            <div class="controls">
+              <a href="{{ group.scout_url }}" data-progress="Calculating the regional graze limit…">Scout observing sites</a>
+              {% for label, url in group.plans %}
+                <a href="{{ url }}" data-progress="Reading station positions and predicted contacts…">{{ "View station predictions" if example_project else label }}</a>
+              {% endfor %}
+              {% if example_project %}
+                <a href="/{{ example_project }}" download>Project JSON</a>
+              {% else %}
+                <a href="{{ group.event_url }}" download>Event JSON</a>
+              {% endif %}
+            </div>
           </li>
         {% endfor %}
       </ul>

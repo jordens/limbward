@@ -19,6 +19,12 @@ body {
     float: none;
     margin-left: 0;
   }
+  body:has(> .events-link) .appearance {
+    float: right;
+  }
+  .events-link {
+    line-height: 2.15rem;
+  }
 }
 h1 {
   margin: 0.45rem 0;
@@ -67,6 +73,13 @@ button:enabled,
 button:enabled:hover,
 ::file-selector-button:hover {
   background: light-dark(#e8efeb, #39443d);
+}
+button.primary:enabled {
+  background: light-dark(#21564e, #96d8c6);
+  color: light-dark(white, #142d27);
+}
+button.primary:enabled:hover {
+  background: light-dark(#163e38, #b1e6d8);
 }
 :focus-visible {
   outline: 2px solid light-dark(#21564e, #96d8c6);
