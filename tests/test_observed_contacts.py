@@ -28,7 +28,7 @@ from limbward.preparation import scan_terrain, window_meridians
 from limbward.reduction import main as reduce_cli
 from limbward.reduction import match_contacts, reduce_contacts
 from limbward.shadow import clearance, dark_intervals
-from limbward.station_prediction import station_solution
+from limbward.station_prediction import ContactScan
 from limbward.terrain import load_terrain
 
 DATA = default_data_directory()
@@ -100,11 +100,9 @@ class SouthLeigh(unittest.TestCase):
                     observed = (Time(utc) - epoch).sec
                     site = event["stations"][0]
                     terrain = recorded_terrain(event, [site], epoch, 130)
-                    coords = tuple(site[k] for k in ("longitude", "latitude", "height"))
-                    star = tuple(propagated_star(event["star"], epoch))
-                    dark = station_solution(
-                        terrain, coords, star, event["epoch"], 130, 1040, 5
-                    ).dark
+                    star = propagated_star(event["star"], epoch)
+                    scan = ContactScan(terrain, star, 130, 1040, 5)
+                    dark = scan.timeline(site, event["epoch"]).dark
                     # The 2017 recording ends its timed sequence with a disappearance.
                     # Compare the identified sequence, preserving any interior extras.
                     predicted = np.ravel(dark)
@@ -231,19 +229,17 @@ class PaintRock(unittest.TestCase):
     def test_contacts_at_both_instruments(self):
         event = json.loads(Path("benchmarks/paint-rock-2024.json").read_text())
         epoch = event["epoch"]
-        star = tuple(propagated_star(event["star"], Time(epoch)))
+        star = propagated_star(event["star"], Time(epoch))
         with (
             iers.conf.set_temp("auto_download", False),
             spice.KernelPool([str(DATA / k) for k in KERNELS]),
         ):
             terrain = recorded_terrain(event, event["observations"], epoch, 115)
+            scan = ContactScan(terrain, star, 115, 920, 5)
             for site in event["observations"]:
-                coords = tuple(site[k] for k in ("longitude", "latitude", "height"))
                 observed = site["records"][0]["dark"]
-                with self.subTest(coords=coords):
-                    intervals = station_solution(
-                        terrain, coords, star, epoch, 115, 920, 5
-                    ).dark
+                with self.subTest(observer=site["records"][0]["observer"]):
+                    intervals = scan.timeline(site, epoch).dark
                     np.testing.assert_allclose(intervals, observed, rtol=0, atol=0.5)
                     # Feeding the model's own contact times through the observation
                     # reduction should put the measured points back on the edge.
@@ -257,9 +253,7 @@ class PaintRock(unittest.TestCase):
                             }
                         ],
                     )
-                    (profile,) = observed_profiles(
-                        [replay], np.asarray(star), terrain, 20
-                    )
+                    (profile,) = observed_profiles([replay], star, terrain, 20)
                     (report,) = profile["records"]
                     residual = (
                         np.array(profile["ray_m"])[report["indices"]]
@@ -278,21 +272,19 @@ class Tunstall(unittest.TestCase):
     def test_video_contact_sequence(self):
         event = json.loads(Path("benchmarks/tunstall-2019.json").read_text())
         site = event["stations"][0]
-        coords = tuple(site[k] for k in ("longitude", "latitude", "height"))
-        star = tuple(propagated_star(event["star"], Time(event["epoch"])))
+        star = propagated_star(event["star"], Time(event["epoch"]))
         with (
             iers.conf.set_temp("auto_download", False),
             spice.KernelPool([str(DATA / k) for k in KERNELS]),
         ):
             window_centre = "2019-03-26T03:30:27.5"
             terrain = recorded_terrain(event, [site], window_centre, 92.5)
-            timeline = station_solution(
-                terrain, coords, star, window_centre, 92.5, 740, 5
-            )
-            seconds = timeline.seconds
+            scan = ContactScan(terrain, star, 92.5, 740, 5)
+            timeline = scan.timeline(site, window_centre)
+            seconds = timeline.time
             times = Time(window_centre) + seconds * u.s
             instrument = location(site)
-            p, ray, passage = shadow_track(instrument, times, np.asarray(star))
+            p, ray, passage = shadow_track(instrument, times, star)
             position, _ = instrument.get_gcrs_posvel(times)
             air = atmospheric_offset(instrument, times, position, ray)
             vacuum = dark_intervals(seconds, clearance(terrain, p - air, ray, passage))
@@ -317,7 +309,7 @@ class Tunstall(unittest.TestCase):
         self.assertLess(dip[0] - first[1], 0.6)
         self.assertLess(dip[1] - dip[0], 0.1)
         inside = (seconds >= dip[0]) & (seconds <= dip[1])
-        self.assertLess(-timeline.clearance_m[inside].min(), 1)
+        self.assertLess(-timeline.clearance[inside].min(), 1)
 
 
 if __name__ == "__main__":

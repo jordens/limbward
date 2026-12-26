@@ -68,7 +68,7 @@ def project_limb(scan, passage, basis):
     # Estimate the speed of the moving meridian in the lunar body frame.
     terrain, half_window = scan.terrain, scan.half_window
     timeline, clock_offset = passage.timeline, passage.shift
-    _, gaps = interval_extrema(timeline.seconds, timeline.clearance_m, timeline.dark)
+    _, gaps = interval_extrema(timeline.time, timeline.clearance, timeline.dark)
     epochs = passage.centre + np.array([-half_window, 0, half_window]) * u.s
     motion = shadow_track(
         passage.site, epochs, scan.star, pressure_scale=scan.pressure_scale
@@ -103,7 +103,7 @@ def project_limb(scan, passage, basis):
     ticks = ticks[abs(ticks) <= half_window]
     if abs(clock_offset) <= half_window:
         ticks = np.union1d(ticks, [-clock_offset])
-    crest_times = timeline.seconds
+    crest_times = timeline.time
     times = np.unique(
         np.r_[
             -half_window,
@@ -123,14 +123,14 @@ def project_limb(scan, passage, basis):
         pressure_scale=scan.pressure_scale,
     )
     radial, rays = depth_meridians(*track)
-    impact = np.linalg.norm(track[0], axis=1) * 1000
+    impact = track.radius
     map_axes = basis[1:]
     # Interpolate the moving meridian, preserving every sampled winning depth.
     weights = unit(
         np.column_stack(
             (
-                np.interp(crest_times, times, impact) - timeline.clearance_m,
-                timeline.depth_m,
+                np.interp(crest_times, times, impact) - timeline.clearance,
+                timeline.depth,
             )
         )
     )

@@ -30,8 +30,8 @@ def transect_geometry(site, axis, centre, seconds, star, pressure_scale):
     across = shadow_track(
         ground_point(site, axis, 1000), times, star, pressure_scale=pressure_scale
     )
-    projected = track[0]
-    scale = np.sum((across[0] - projected) * unit(projected), axis=1)
+    projected = track.projected
+    scale = np.sum((across.projected - projected) * unit(projected), axis=1)
     if np.min(scale) < 0.1:
         raise ValueError("transect projection is ill-conditioned")
     angle = axis_angle(*depth_meridians(*track))

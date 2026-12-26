@@ -27,7 +27,7 @@ from limbward.ground import geoid_undulation
 from limbward.identity import build_label
 from limbward.preparation import scan_terrain, terrain_file, window_meridians
 from limbward.shadow import sample_limb
-from limbward.station_prediction import station_solution
+from limbward.station_prediction import ContactScan
 from limbward.terrain import PolarLola, load_terrain
 
 STARS = {
@@ -181,7 +181,7 @@ def replay(target, args):
         instruments(target, args.geoid, args.data / "Latest_Observations.zip")
     )
     epoch = Time(stations[0][1][0]["Obs"])
-    star = tuple(propagated_star(catalogue, epoch))
+    star = propagated_star(catalogue, epoch)
     records = [(site, Recording(rows)) for site, rows in stations]
     name = args.terrain
     if not name:
@@ -204,16 +204,10 @@ def replay(target, args):
     association = defaultdict(lambda: np.zeros(2, dtype=int))
     for site, recording in records:
         half = recording.half
-        coords = tuple(site[k] for k in ("longitude", "latitude", "height"))
-        timeline = station_solution(
-            terrain,
-            coords,
-            star,
-            recording.centre.isot,
-            half,
-            int(np.ceil(2 * half / 0.25)),
-            args.subdivisions,
+        scan = ContactScan(
+            terrain, star, half, int(np.ceil(2 * half / 0.25)), args.subdivisions
         )
+        timeline = scan.timeline(site, recording.centre.isot)
         dark = np.asarray(timeline.dark).reshape(-1, 2)
         predicted = dark.ravel()
         kinds = np.tile(["D", "R"], len(dark))
@@ -221,7 +215,7 @@ def replay(target, args):
         predicted, kinds = predicted[interior], kinds[interior]
         times = recording.times[recording.quality]
         if len(times):
-            geometry = shadow_track(location(site), times, np.asarray(star))
+            geometry = shadow_track(location(site), times, star)
             limb = sample_limb(terrain, geometry)
             gaps.extend(limb.clearance)
             if args.compare_interpolation:

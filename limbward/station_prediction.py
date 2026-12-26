@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import NamedTuple
 
 import numpy as np
 from astropy import units as u
@@ -17,7 +16,6 @@ from .geometry import (
     ephemeris_time,
     fresnel_length,
     geodetic_coordinates,
-    location,
     shadow_track,
     visible_pointing,
 )
@@ -33,75 +31,78 @@ from .shadow import (
 from .terrain import LolaTerrain, OutsideLunarWindow
 
 
-class StationTimeline(NamedTuple):
-    clearance_m: np.ndarray
-    dark: list
-    sampling_sensitive: bool
-    depth_m: np.ndarray
-    seconds: np.ndarray
+@dataclass(frozen=True)
+class StationTimeline:
+    """Local time and dark intervals in seconds, clearance and starward depth in metres."""
+
+    time: np.ndarray
+    clearance: np.ndarray
+    depth: np.ndarray
+    dark: list[list[float]]
     sampling_comparison: dict
 
     def visibility(self, shift):
         """Dark intervals and window boundaries on the campaign time axis."""
         return {
-            "window": [self.seconds[0] + shift, self.seconds[-1] + shift],
-            "sampling_sensitive": self.sampling_sensitive,
+            "window": [self.time[0] + shift, self.time[-1] + shift],
+            "sampling_sensitive": len(self.dark)
+            != self.sampling_comparison["coarse_intervals"],
             "sampling_comparison": self.sampling_comparison,
             "dark": [[a + shift, b + shift] for a, b in self.dark],
-            "clipped": [bool(self.clearance_m[0] < 0), bool(self.clearance_m[-1] < 0)],
+            "clipped": [bool(self.clearance[0] < 0), bool(self.clearance[-1] < 0)],
         }
 
 
 @dataclass(frozen=True)
 class ContactScan:
-    """Physical model and time sampling shared by the reference cut and station rays."""
+    """Evaluate apertures with one propagated star, terrain model and time grid.
+
+    Station mappings give longitude and latitude in degrees and ellipsoidal
+    height in metres. The caller supplies the active ephemeris kernel pool.
+    """
 
     terrain: LolaTerrain
-    star: np.ndarray
+    star: tuple[float, ...]
     half_window: float
     intervals: int
     subdivisions: int
-    pressure_scale: float
+    pressure_scale: float = 1.0
+
+    def __post_init__(self):
+        # Equivalent scans share timelines across planner requests.
+        object.__setattr__(self, "star", tuple(self.star))
 
     @classmethod
-    def from_sampling(cls, terrain, star, sampling, pressure_scale):
+    def from_sampling(cls, terrain, star, sampling, pressure_scale=1.0):
         half = sampling["half_window"]
         step = sampling["step"]
         intervals = int(np.ceil(2 * half / step))
         subdivisions = max(1, int(np.ceil(step / sampling["station_step"])))
         return cls(terrain, star, half, intervals, subdivisions, pressure_scale)
 
-    def timeline(self, coords, epoch):
-        return station_solution(
-            self.terrain,
-            coords,
-            tuple(self.star),
-            epoch,
-            self.half_window,
-            self.intervals,
-            self.subdivisions,
-            pressure_scale=self.pressure_scale,
-        )
+    def timeline(self, station, epoch) -> StationTimeline:
+        """Sample a fixed window centred on the supplied recording epoch."""
+        return station_solution(self, geodetic_coordinates(station), Time(epoch))
 
-    def at_station(self, station, event_epoch, anchor):
+    def at_station(self, station, event_epoch, anchor=None) -> "StationPass":
+        """Centre on local closest approach. Without a campaign anchor the shift is zero."""
         coords = geodetic_coordinates(station)
         epoch = station_epoch(
-            coords, tuple(self.star), event_epoch, pressure_scale=self.pressure_scale
+            coords, self.star, event_epoch, pressure_scale=self.pressure_scale
         )
-        centre = Time(epoch)
-        centre.precision = 6
+        centre = Time(epoch, precision=6)
         return StationPass(
-            station,
-            location(station),
+            coords,
+            EarthLocation.from_geodetic(*coords),
             centre,
-            (centre - anchor).to_value(u.s),
-            self.timeline(coords, epoch),
+            0.0 if anchor is None else (centre - anchor).to_value(u.s),
+            station_solution(self, coords, centre),
         )
 
     def measurements(self, passage, error_grid, modes, *, height_errors, error_warning):
         """Scientific results for this aperture, with times on the campaign clock."""
         timeline = passage.timeline
-        seconds, distance, dark = timeline.seconds, timeline.clearance_m, timeline.dark
+        seconds, distance, dark = timeline.time, timeline.clearance, timeline.dark
         rates = contact_radial_rates(seconds, distance, dark)
         peaks, gaps = interval_extrema(seconds, distance, dark)
         result = {
@@ -152,15 +153,11 @@ class ContactScan:
 class StationPass:
     """Station clearance samples on a local clock centred on closest approach."""
 
-    station: dict
+    coords: tuple[float, float, float]
     site: EarthLocation
     centre: Time
     shift: float  # Local time zero in seconds on the campaign clock.
     timeline: StationTimeline
-
-    @property
-    def coords(self):
-        return geodetic_coordinates(self.station)
 
 
 @lru_cache(maxsize=128)
@@ -189,27 +186,19 @@ def ray_height_at_passage(site, instant, star, pressure_scale):
 
 
 @lru_cache(maxsize=128)
-def station_solution(
-    terrain,
-    coords,
-    star,
-    epoch,
-    half_window,
-    intervals,
-    subdivisions,
-    pressure_scale=1.0,
-):
-    """Signed clearance, dark intervals, count sensitivity, depth and sample times."""
+def station_solution(scan: ContactScan, coords, epoch: Time) -> StationTimeline:
+    """Cache by physical aperture, scan and local epoch, independent of the campaign clock."""
     site = EarthLocation.from_geodetic(*coords)
-    seconds = np.linspace(-half_window, half_window, intervals * subdivisions + 1)
-    times = Time(epoch) + seconds * u.s
-    track = shadow_track(site, times, np.asarray(star), pressure_scale=pressure_scale)
-    depth = np.empty_like(seconds)
-    distance = sample_limb(terrain, track, depth=depth).clearance
-    dark = dark_intervals(seconds, distance)
-    coarse = np.unique(
-        np.r_[np.arange(0, len(distance), max(2, subdivisions)), len(distance) - 1]
+    seconds = np.linspace(
+        -scan.half_window, scan.half_window, scan.intervals * scan.subdivisions + 1
     )
+    times = epoch + seconds * u.s
+    track = shadow_track(site, times, scan.star, pressure_scale=scan.pressure_scale)
+    depth = np.empty_like(seconds)
+    distance = sample_limb(scan.terrain, track, depth=depth).clearance
+    dark = dark_intervals(seconds, distance)
+    stride = max(2, scan.subdivisions)
+    coarse = np.unique(np.r_[np.arange(0, len(distance), stride), len(distance) - 1])
     coarse_dark = dark_intervals(seconds[coarse], distance[coarse])
     sampling = {
         "coarse_step_s": float(seconds[coarse[1]] - seconds[0]),
@@ -219,20 +208,13 @@ def station_solution(
         sampling["max_contact_shift_s"] = float(
             np.max(np.abs(np.subtract(dark, coarse_dark)))
         )
-    return StationTimeline(
-        distance,
-        dark,
-        len(dark) != len(coarse_dark),
-        depth,
-        seconds,
-        sampling,
-    )
+    return StationTimeline(seconds, distance, depth, dark, sampling)
 
 
 def terrain_contact_errors(scan, passage):
     """Evaluate the error grid only at unclipped D/R epochs, including ridge changes between samples."""
     timeline = passage.timeline
-    time, distance, dark = timeline.seconds, timeline.clearance_m, timeline.dark
+    time, distance, dark = timeline.time, timeline.clearance, timeline.dark
     roots = np.asarray(dark).ravel()
     indices = np.flatnonzero((roots > time[0]) & (roots < time[-1]))
     estimates = [[None, None] for _ in dark]
@@ -260,7 +242,7 @@ def terrain_contact_errors(scan, passage):
 def fresnel_times(scan, passage, rates):
     """Local straight-edge crossing times at 550 nm for isolated, regular contacts."""
     timeline = passage.timeline
-    time, distance, dark = timeline.seconds, timeline.clearance_m, timeline.dark
+    time, distance, dark = timeline.time, timeline.clearance, timeline.dark
     roots = np.ravel(dark)
     result = [[None, None] for _ in dark]
     indices = np.flatnonzero([v is not None for pair in rates for v in pair])

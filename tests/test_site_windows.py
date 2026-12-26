@@ -35,6 +35,7 @@ from limbward.predict import (
 from limbward.profile import draw_terrain_profile, focus_contacts, profile_figure
 from limbward.report_notes import astrometry_notes
 from limbward.session import PlanningSession
+from limbward.station_prediction import ContactScan
 from limbward.station_tracks import (
     contact_edge_difference_m,
     count_guide_reference,
@@ -353,9 +354,22 @@ class StationWindows(unittest.TestCase):
             nearby.pop("mapped_surface")
             local = predict(event, terrain, reference=nearby, sites=[sites[0], nearby])
             self.assertEqual(local["map_scan"]["height_m"], nearby["height"])
-            # Compare the plotted limb ordinate at actual station UTCs away from
-            # the zero crossings, where an inverted sign would be visible.
+            # The independent station clock must recover the plotted UTCs.
             view = views[0]
+            star = propagated_star(event["star"], Time(event["epoch"]))
+            scan = ContactScan.from_sampling(
+                terrain, star, event["sampling"], pressure_ratio(event)
+            )
+            local_pass = scan.at_station(sites[0], event["epoch"])
+            self.assertEqual(local_pass.shift, 0)
+            shift = (local_pass.centre - Time(view["epoch"])).sec
+            np.testing.assert_allclose(
+                local_pass.timeline.time + shift,
+                np.asarray(view["profile"])[:, 0],
+                rtol=0,
+                atol=1e-6,
+            )
+            # Away from crossings, an inverted clearance sign would be visible.
             samples = [80, 150, 210]
             times = np.asarray(view["profile"])[samples, 0]
             recording = dict(
@@ -365,7 +379,7 @@ class StationWindows(unittest.TestCase):
             )
             profiles = observed_profiles(
                 [recording],
-                propagated_star(event["star"], Time(event["epoch"])),
+                star,
                 terrain,
                 1,
                 pressure_ratio(event),

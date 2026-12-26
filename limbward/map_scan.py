@@ -14,15 +14,15 @@ def scan_clock(stations, reference, normal, scan):
     """Campaign seconds at map centre and ground metres per scan second."""
     roots = np.concatenate([np.ravel(s["dark"])[contact_indices(s)] for s in stations])
     if roots.size > 1 and np.ptp(roots) > 0:
-        t = reference.timeline.seconds + reference.shift
+        t = reference.timeline.time + reference.shift
         inside = (t >= roots.min()) & (t <= roots.max())
-        heights = reference.timeline.clearance_m[inside]
+        heights = reference.timeline.clearance[inside]
         if heights.size and np.ptp(heights) > 0:
             # At closest approach the time derivative of impact radius is zero.
             instant = reference.centre.reshape(1)
             radii = [
                 np.linalg.norm(
-                    shadow_track(s, instant, scan.star, scan.pressure_scale)[0]
+                    shadow_track(s, instant, scan.star, scan.pressure_scale).projected
                 )
                 for s in (reference.site, ground_point(reference.site, normal, 1000))
             ]
@@ -69,9 +69,7 @@ def ground_scan(origin, normal, clock, geometry, silhouette, star, pressure):
         sight = shadow_track(point, centre + clock_s * u.s, star, pressure)
         difference = axis_angle(*depth_meridians(*sight)) - target_angle
         arc = ((difference + np.pi) % (2 * np.pi) - np.pi) * target_radius
-        return np.column_stack(
-            (arc, np.linalg.norm(sight[0], axis=1) * 1000 - target_radius)
-        )
+        return np.column_stack((arc, sight.radius - target_radius))
 
     # Local Jacobian in ground metres and seconds. No additional DEM sampling.
     offset = np.zeros_like(t)

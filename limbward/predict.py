@@ -24,7 +24,6 @@ from .geometry import (
     RAY_MODEL,
     REFERENCE_KM,
     ephemeris_time,
-    geodetic_coordinates,
     ground_transect,
     local_enu,
     location,
@@ -43,7 +42,7 @@ from .observations import observed_profiles
 from .provenance import prediction_provenance
 from .shadow import axis_angle, depth_meridians, sample_limb
 from .sightline import sightline
-from .station_prediction import ContactScan, station_epoch
+from .station_prediction import ContactScan
 from .stations import array_sites, station_grid
 from .transect import crossing_bands
 
@@ -187,18 +186,17 @@ def station_terrain_map(event, terrain):
     return lunar_map(terrain, project_limb(scan, passage, basis))
 
 
-def placement_profile(scan, seconds, track, cross_track_scale, reference, centre):
+def placement_profile(scan, seconds, track, cross_track_scale, passage):
     """Project the reference skyline into offsets along the station transect."""
-    if reference is None:
+    if passage is None:
         depth = np.empty_like(seconds)
         relief = -sample_limb(scan.terrain, track, depth=depth).clearance
         return seconds, relief, depth, relief / cross_track_scale
 
-    coords = geodetic_coordinates(reference)
-    timeline = scan.timeline(coords, centre.utc.isot)
-    relief = -timeline.clearance_m
-    scale = np.interp(timeline.seconds, seconds, cross_track_scale)
-    return timeline.seconds, relief, timeline.depth_m, relief / scale
+    timeline = passage.timeline
+    relief = -timeline.clearance
+    scale = np.interp(timeline.time, seconds, cross_track_scale)
+    return timeline.time, relief, timeline.depth, relief / scale
 
 
 class SynopticTracks:
@@ -228,17 +226,17 @@ class SynopticTracks:
         )
         angles = np.degrees(axis_angle(*depth_meridians(*track)))
         angles += 360 * round((self.mean_angle - angles.mean()) / 360)
-        heights = np.linalg.norm(track[0], axis=1) - REFERENCE_KM
+        heights = np.linalg.norm(track.projected, axis=1) - REFERENCE_KM
         self.tracks[name] = np.column_stack(
             (samples + passage.shift, angles, heights)
         ).tolist()
 
         # Express all skylines in the mean-limit datum before combining extents.
-        edge = -timeline.clearance_m / 1000
+        edge = -timeline.clearance / 1000
         ray_height = np.interp(0, samples, heights)
         self.ray_heights[name] = ray_height
         self.reference_bounds.extend((edge.min() + ray_height, edge.max() + ray_height))
-        above_sphere = edge + np.interp(timeline.seconds, samples, heights)
+        above_sphere = edge + np.interp(timeline.time, samples, heights)
         self.sphere_bounds.extend((above_sphere.min(), above_sphere.max()))
         for _, _, count in crossing_bands(edge):
             self.max_contacts = max(self.max_contacts, count)
@@ -380,6 +378,8 @@ def array_profile(
     half_window = sampling["half_window"]
     star, pressure_scale = array.star, array.pressure_scale
     origin, origin_time, normal = array.origin, array.origin_time, array.normal
+    scan = array.scan
+    reference_passage = None
     seed = location(event.get("array_reference", event["reference"]))
     if reference is None:
         site, centre, axis = (
@@ -388,13 +388,8 @@ def array_profile(
             else mean_limit(seed, array.epoch, star, pressure_scale=pressure_scale)
         )
     else:
-        site = location(reference)
-        coords = geodetic_coordinates(reference)
-        centre = Time(
-            station_epoch(
-                coords, tuple(star), event["epoch"], pressure_scale=pressure_scale
-            )
-        )
+        reference_passage = scan.at_station(reference, event["epoch"], array.anchor)
+        site, centre = reference_passage.site, reference_passage.centre
         axis = ground_transect(
             site, centre.reshape(1), star, pressure_scale=pressure_scale
         )
@@ -409,14 +404,14 @@ def array_profile(
     origin_xyz = array.origin_xyz
     local_zero = (site.itrs.cartesian.xyz.to_value(u.m) - origin_xyz) @ normal
     offset_scale = axis @ normal
-    scan = array.scan
     seconds = np.linspace(-half_window, half_window, scan.intervals + 1)
-    times, (projected, ray, lunar_epochs), scale, delay = transect_geometry(
+    times, track, scale, delay = transect_geometry(
         site, axis, centre, seconds, star, pressure_scale
     )
     profile_seconds, relief, depth, profile = placement_profile(
-        scan, seconds, (projected, ray, lunar_epochs), scale, reference, centre
+        scan, seconds, track, scale, reference_passage
     )
+    projected, ray, lunar_epochs = track
     sphere_height = REFERENCE_KM - np.linalg.norm(projected, axis=1)
     terrain_height = relief - 1000 * np.interp(profile_seconds, seconds, sphere_height)
     circumstances["skyline_above_sphere_m"] = [

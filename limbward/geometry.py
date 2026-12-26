@@ -1,6 +1,7 @@
 """Reception-time stellar shadow geometry. Positions are in kilometres in ICRF."""
 
 from operator import itemgetter
+from typing import NamedTuple
 
 import erfa
 import numpy as np
@@ -133,7 +134,24 @@ def stellar_ray(star, observer):
     return unit(star - observer)
 
 
-def shadow_track(site, times, star_position, pressure_scale=1.0):
+class RayTrack(NamedTuple):
+    """One row per reception time, in SPICE's J2000 frame and units.
+
+    projected is the Moon-centred impact vector (km), starward the unit
+    direction of the ray, and lunar_epochs the retarded TDB seconds from J2000.
+    """
+
+    projected: np.ndarray
+    starward: np.ndarray
+    lunar_epochs: np.ndarray
+
+    @property
+    def radius(self):
+        """Impact radius in metres for comparison with lunar terrain."""
+        return 1000 * np.linalg.norm(self.projected, axis=1)
+
+
+def shadow_track(site, times, star_position, pressure_scale=1.0) -> RayTrack:
     """Return station's projected offset from the Moon, stellar ray, lunar epoch.
 
     Uses centre-retarded lunar position and a solar-deflected stellar chord.
@@ -164,7 +182,7 @@ def shadow_track(site, times, star_position, pressure_scale=1.0):
     )
     along = np.sum(separation * direction, axis=1)
     projected = separation - along[:, None] * direction
-    return (
+    return RayTrack(
         projected
         + atmospheric_offset(
             site, times, station, direction, pressure_scale=pressure_scale

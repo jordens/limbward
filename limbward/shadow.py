@@ -6,7 +6,7 @@ from itertools import pairwise
 import numpy as np
 import spiceypy as spice
 
-from .geometry import LUNAR_FRAME, unit
+from .geometry import LUNAR_FRAME, RayTrack, unit
 
 
 def depth_meridians(projected, ray, lunar_epochs):
@@ -57,16 +57,15 @@ class LimbSamples:
         return axis_angle(self.radial, self.starward)
 
 
-def sample_limb(terrain, track, *, sides=False, depth=None):
+def sample_limb(terrain, track: RayTrack, *, sides=False, depth=None) -> LimbSamples:
     """Evaluate a shadow_track at its supplied epochs, without resampling.
 
     SPICE positions arrive in km. With sides=True, the skyline columns
     separate negative and positive starward depths. An optional output array
     receives the attaining depths (m), with the same shape as the skyline.
     """
-    projected, ray, lunar_epochs = track
-    radial, directions = depth_meridians(projected, ray, lunar_epochs)
-    radius = 1000 * np.linalg.norm(projected, axis=1)
+    radial, directions = depth_meridians(*track)
+    radius = track.radius
     skyline = skyline_radii(terrain, radial, directions, sides=sides, depth_m=depth)
     if sides:
         radius = radius[:, None]
@@ -75,7 +74,7 @@ def sample_limb(terrain, track, *, sides=False, depth=None):
 
 def clearance(terrain, projected, ray, lunar_epochs, *, sides=False, depth_m=None):
     """Signed metres outside the silhouette for a projected ray track."""
-    track = projected, ray, lunar_epochs
+    track = RayTrack(projected, ray, lunar_epochs)
     return sample_limb(terrain, track, sides=sides, depth=depth_m).clearance
 
 
