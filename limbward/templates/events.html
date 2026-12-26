@@ -39,13 +39,11 @@
           <li>
             <strong>{{ group.date }} · {{ group.title }}</strong>
             <div class="controls">
-              <a href="{{ group.scout_url }}" data-progress="Calculating the regional graze limit…">Scout observing sites</a>
               {% for label, url in group.plans %}
-                <a href="{{ url }}" data-progress="Reading station positions and predicted contacts…">{{ "View station predictions" if example_project else label }}</a>
+                <a href="{{ url }}" data-progress="Reading station positions and predicted contacts…">{{ "Open saved prediction" if example_project else label }}</a>
               {% endfor %}
-              {% if example_project %}
-                <a href="/{{ example_project }}" download>Project JSON</a>
-              {% else %}
+              <a href="{{ group.scout_url }}" data-progress="Calculating the regional graze limit…">{{ "Plan another array" if example_project else "Scout observing sites" }}</a>
+              {% if not example_project %}
                 <a href="{{ group.event_url }}" download>Event JSON</a>
               {% endif %}
             </div>

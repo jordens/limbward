@@ -1,5 +1,6 @@
 /* global downloadFile, fileSlug */
 const array = document.querySelector("#issued-array");
+array.after(document.querySelector(".workbench"));
 function highlightIssuedStation() {
   for (const row of document.querySelectorAll("[data-station]")) {
     if (row.dataset.station === array.elements.station.value)

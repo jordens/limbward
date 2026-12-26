@@ -15,7 +15,7 @@ from .contact_table import contact_table
 from .figures import station_labels, stations_outermost_first
 from .geometry import fresnel_length, ground_point, local_enu, location, unit
 from .ground import instrument_offset
-from .identity import generator, prediction_build
+from .identity import generator, prediction_credit
 from .landmarks import station_landmarks
 from .profile import limb_key, profile_figure
 from .progress import report
@@ -218,6 +218,7 @@ def prediction_view(campaign, *, editable=False):
         "guide": guide,
         "navigation": render_page("navigation.html", sections=navigation),
         "note": observing_summary(campaign, predicted, epoch),
+        "credit": prediction_credit(campaign.get("provenance", {})),
         "title": target_heading(inputs.get("event") or campaign),
         "stations": [
             dict(site, height_source=height_source_label(site)) for site in sites
@@ -281,7 +282,6 @@ def render_report(
     report("Assembling the station map and observing report")
     return render_page(
         "sheet.html",
-        prediction_build=prediction_build(campaign.get("provenance", {})),
         title=title,
         view=view,
         notices=notices,

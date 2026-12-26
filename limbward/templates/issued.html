@@ -1,19 +1,17 @@
 {% extends "base.html" %}
-{% set source = project.prediction.get("provenance", {}) %}
-{% block title %}{{ project.title }} · Issued prediction{% endblock %}
+{% block title %}{{ project.title }} · Saved prediction{% endblock %}
 {% block styles %}{{ stylesheet("static/sheet.css") }}{% endblock %}
 {% block content %}
   <main>
     <a href="/">Events</a>
     <h1>{{ target_heading(project) }}</h1>
-    <h2>Issued prediction</h2>
-    {% set result = project.prediction %}
-    {% if source.get("computed_utc") %}<p>Calculated {{ source.computed_utc }}</p>{% endif %}
+    <h2>Saved prediction</h2>
+    {% if credit %}<p>{{ credit }}</p>{% endif %}
     <form method="post" action="/plan" id="issued-array" data-progress="Checking the saved inputs before recalculating station contacts…">
       <input type="hidden" name="plan" value="{{ project | tojson | forceescape }}">
       <div class="table-scroll">
         <table>
-          <caption>Issued station positions (WGS84)</caption>
+          <caption>Station positions (WGS84)</caption>
           <thead><tr><th>Station</th><th>Latitude (°)</th><th>Longitude (° east)</th><th>Aperture height (m)</th></tr></thead>
           <tbody id="coordinates">
             {% for site in sites %}
@@ -28,8 +26,13 @@
           </tbody>
         </table>
       </div>
-      <button name="recalculate" value="1">Recalculate and edit stations</button>
-      <button type="button" id="download-issued">Download issued project</button>
+      {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+      <button type="button" id="download-issued">Download project</button>
+      {% if astronomy_changed %}
+        <button name="recalculate" value="installed">Recalculate a copy with installed astronomy</button>
+      {% else %}
+        <button name="recalculate" value="saved">Recalculate a copy</button>
+      {% endif %}
     </form>
     {{ contacts | safe }}
     {% include "elevation-credits.html" %}

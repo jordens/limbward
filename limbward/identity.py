@@ -36,12 +36,17 @@ def format_build(release, git_revision):
     return f"{label} ({git_revision})" if git_revision else label
 
 
-def prediction_build(provenance):
-    """Display the issuing build, including projects carrying only a generator credit."""
+def prediction_credit(provenance):
+    """Identify the saved calculation independently of the viewer."""
     software = provenance.get("software", {})
     if release := software.get("limbward"):
-        return format_build(release, software.get("limbward_revision"))
-    return (provenance.get("generator") or "").partition(" · ")[0]
+        build = format_build(release, software.get("limbward_revision"))
+    else:
+        build = (provenance.get("generator") or "").partition(" · ")[0]
+    time = provenance.get("computed_utc")
+    if not build:
+        return f"Calculated {time}" if time else ""
+    return f"Calculated {time} by {build}" if time else f"Calculated by {build}"
 
 
 @cache

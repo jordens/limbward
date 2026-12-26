@@ -10,7 +10,7 @@ Use the station HTML to observe, the project JSON to resume planning, and the sc
 
 ## Tracing an issued prediction
 
-Open a saved station project containing `prediction` to view its issued times. **Download issued project** preserves that result. **Recalculate and edit stations** starts a calculation with the editable inputs. **Recalculate with installed astronomy** explicitly adopts a new set of astronomical inputs.
+Open the project recovered from the observer’s field sheet. Compare the calculation time and software build with your saved prediction, then check the aperture and inputs below. **Download project** preserves the saved result even if you select another station. **Recalculate a copy** starts a separate project with the same apertures. If the astronomical inputs differ, you can explicitly adopt the installed data for the copy.
 
 | To check | Where to look in the issued JSON |
 |---|---|

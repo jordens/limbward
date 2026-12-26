@@ -312,9 +312,7 @@ test("a saved scouting choice reopens and produces a reusable station project", 
     timeout: 45_000,
   });
   await saveAndOpen();
-  await page
-    .getByRole("button", { name: "Recalculate and edit stations" })
-    .click();
+  await page.getByRole("button", { name: "Recalculate a copy" }).click();
   await expect(longitude).toHaveValue(editedLongitude, { timeout: 45_000 });
   await expect(aperture).toHaveValue("84.42");
 });
@@ -585,18 +583,19 @@ test("station revisits reuse the report until the array changes", async ({
   await expect(page.locator("#coordinates input")).toHaveCount(0);
 });
 
-test("an issued station selection preserves the archived download", async ({
+test("a failed copy keeps the selected station and original download", async ({
   page,
 }) => {
   const bytes = await readFile("events/berlin.project.json");
   const project = JSON.parse(bytes);
+  project.astronomy_sha256["finals2000A.all"] = "previous edition";
   await page.goto("/");
   await page
     .getByLabel("Open a project or published prediction")
     .setInputFiles({
       name: "issued.project.json",
       mimeType: "application/json",
-      buffer: bytes,
+      buffer: Buffer.from(JSON.stringify(project)),
     });
   const last = page.locator("#coordinates input").last();
   const site = project.stations[0];
@@ -609,11 +608,14 @@ test("an issued station selection preserves the archived download", async ({
   await expect(page.locator("#elevation-data")).toContainText("dl-de/by-2-0");
   await page.locator("#coordinates tr").last().locator("td").nth(1).click();
   await expect(last).toBeChecked();
+  await page.getByRole("button", { name: "Recalculate a copy" }).click();
+  await expect(page.getByRole("alert")).toContainText("finals2000A.all");
+  await expect(last).toBeChecked();
   await expect(
     page.locator('#contacts tbody[aria-current="true"]'),
   ).toHaveAttribute("data-station", await last.inputValue());
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download issued project" }).click();
+  await page.getByRole("button", { name: "Download project" }).click();
   expect(
     JSON.parse(await readFile(await (await download).path(), "utf8")),
   ).toEqual(project);
@@ -721,9 +723,12 @@ test("a prepared prediction can update its astronomy and keep its array and camp
   await scout.close();
   await expect(page.getByLabel(/Aperture height/)).toBeVisible();
   await page.goto(savedPath);
-  await page
-    .getByRole("button", { name: "Recalculate and edit stations" })
-    .click();
+  await page.getByRole("button", { name: "Recalculate a copy" }).click();
   const aperture = page.getByLabel(/Aperture height/);
   await expect(aperture).toHaveValue(project.stations[0].height.toFixed(2));
+  const saving = page.waitForResponse((r) => r.url().endsWith("/save-project"));
+  await page.getByRole("button", { name: "Save project" }).click();
+  const recalculated = (await (await saving).json()).path;
+  expect(recalculated).not.toBe(original);
+  expect(JSON.parse(await readFile(original, "utf8"))).toEqual(project);
 });

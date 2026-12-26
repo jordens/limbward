@@ -28,7 +28,7 @@ from .contact_table import contact_table
 from .fetch import AstronomyChanged, DownloadError
 from .figures import station_labels, stations_outermost_first
 from .ground import HeightUnavailable, instrument_offset
-from .identity import generator, prediction_build
+from .identity import generator, prediction_credit
 from .occult import annual_paths, read_path
 from .preparation import STRETCH_SECONDS
 from .progress import listener, report
@@ -75,10 +75,6 @@ class Workbench:
                 raise ValueError("campaign filenames must have distinct stems")
             document = load_campaign(path)
             event = editable_project(document)
-            if self.show_example:
-                # The working example uses the installed astronomy. Its download is the issued file.
-                event.pop("astronomy_sha256", None)
-                event.pop("iers_data_version", None)
             binding = None
             if desktop and sources:
                 binding = desktop.source(path.resolve())
@@ -328,7 +324,7 @@ def home(error=None):
         saved=saved,
         cache=bench.session.data_directory.resolve() if bench.desktop else None,
         native=bool(bench.dialogs),
-        example_project=EXAMPLE_PROJECT.name if bench.show_example else None,
+        example_project=bench.show_example,
     )
 
 
@@ -427,10 +423,11 @@ def loaded_event(name):
                 303,
             )
     if "scout" in request.args or "stations" not in loaded.event:
-        return scout(loaded.event)
+        return scout(
+            local_astronomy(loaded.event) if bench.show_example else loaded.event
+        )
     if loaded.editor_html is None:
-        document = loaded.event if bench.show_example else loaded.document
-        loaded.editor_html = open_event(document)
+        loaded.editor_html = open_event(loaded.document)
     return loaded.editor_html
 
 
@@ -459,28 +456,57 @@ def open_event(document, campaign=None):
     with project_input():
         project = issued_project(document) if "inputs" in document else document
         if "prediction" in project:
-            result = project["prediction"]
-            labels = station_labels(event["stations"])
-            sites = stations_outermost_first(
-                {
-                    "stations": [
-                        site | result["stations"][site["name"]]
-                        for site in event["stations"]
-                    ]
-                }
-            )
-            return page(
-                "issued.html",
-                prediction_build=prediction_build(result.get("provenance", {})),
-                project=project,
-                sites=sites,
-                height_source_label=height_source_label,
-                elevation_credits=elevation_credits(sites),
-                labels=labels,
-                contacts=contact_table(sites, labels=labels, epoch=result["epoch"]),
-                active=event.get("active_station") or sites[0]["name"],
-            )
+            return saved_prediction(project, event)
         updated = workbench().session.predict(campaign, event, defer_terrain_map=True)
+    return render_editor(updated)
+
+
+def saved_prediction(project, event, error=None):
+    result = project["prediction"]
+    labels = station_labels(event["stations"])
+    sites = stations_outermost_first(
+        {
+            "stations": [
+                site | result["stations"][site["name"]] for site in event["stations"]
+            ]
+        }
+    )
+    return page(
+        "issued.html",
+        error=error,
+        astronomy_changed=isinstance(error, AstronomyChanged),
+        credit=prediction_credit(result.get("provenance", {})),
+        project=project,
+        sites=sites,
+        height_source_label=height_source_label,
+        elevation_credits=elevation_credits(sites),
+        labels=labels,
+        contacts=contact_table(sites, labels=labels, epoch=result["epoch"]),
+        active=event.get("active_station") or sites[0]["name"],
+    )
+
+
+def local_astronomy(event):
+    """Let the new calculation bind installed inputs without changing the saved plan."""
+    event = event.copy()
+    event.pop("astronomy_sha256", None)
+    event.pop("iers_data_version", None)
+    return event
+
+
+def recalculate_copy(project, station, installed):
+    event = dict(editable_project(project), active_station=station)
+    if installed:
+        event = local_astronomy(event)
+    try:
+        updated = workbench().session.predict(None, event, defer_terrain_map=True)
+    except AstronomyChanged as error:
+        return saved_prediction(project, event, error), 409
+    except (DownloadError, URLError) as error:
+        return saved_prediction(project, event, error), 502
+    except PROJECT_ERRORS as error:
+        return saved_prediction(project, event, error), 400
+    g.edited = True
     return render_editor(updated)
 
 
@@ -646,14 +672,15 @@ def edit(campaign=None):
     form = request.form
     g.edited = "edited" in form
     with project_input():
+        event = json.loads(form["plan"])
+        if "recalculate" in form:
+            return recalculate_copy(
+                event, form["station"], form["recalculate"] == "installed"
+            )
         if bench.desktop and "desktop" in form:
             g.binding = json.loads(form["desktop"])
             if not isinstance(g.binding, dict):
                 abort(400, description="Expected a desktop project binding.")
-        event = json.loads(form["plan"])
-        if "recalculate" in form:
-            event = dict(editable_project(event), active_station=form["station"])
-            g.edited = True
         if "adopt_astronomy" in form:
             event = dict(
                 editable_project(event),

@@ -76,14 +76,11 @@ class DesktopRequests(unittest.TestCase):
         path = ROOT / "events/berlin.project.json"
         project = json.loads(path.read_bytes())
         with TemporaryDirectory() as directory:
-            client = create_app(
-                SimpleNamespace(data_directory=Path(directory)),
-                [path],
-                None,
-                None,
-                ROOT,
-            ).test_client()
+            session = SimpleNamespace(data_directory=Path(directory))
+            example = create_app(session, [], None, None, ROOT).test_client()
+            client = create_app(session, [path], None, None, ROOT).test_client()
             for response in (
+                example.get("/berlin.project"),
                 client.get("/berlin.project"),
                 client.post(
                     "/plan?import",
@@ -94,7 +91,7 @@ class DesktopRequests(unittest.TestCase):
             ):
                 self.assertEqual(response.status_code, 200)
                 html = response.get_data(as_text=True)
-                self.assertIn("Issued station positions", html)
+                self.assertIn(project["prediction"]["provenance"]["computed_utc"], html)
                 self.assertIn(project["prediction"]["epoch"], html)
                 self.assertEqual(
                     html.count("<tbody data-station="), len(project["stations"])
@@ -121,7 +118,7 @@ class DesktopRequests(unittest.TestCase):
             headers={"Origin": LOCAL},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Issued station positions", response.get_data(as_text=True))
+        self.assertIn("Saved prediction", response.get_data(as_text=True))
 
     def test_only_the_supplied_file_is_served_for_download(self):
         with TemporaryDirectory() as directory:
@@ -148,7 +145,7 @@ class DesktopRequests(unittest.TestCase):
             self.assertIn(
                 'href="/berlin.project?scout"', response.get_data(as_text=True)
             )
-            # Opening the example uses today's astronomy; downloading it preserves the issued plan.
+            # Only a new scouting choice starts with the installed astronomy.
             with patch.object(session, "track_preview", return_value=[]) as preview:
                 self.assertEqual(client.get("/berlin.project?scout").status_code, 200)
             self.assertNotIn("astronomy_sha256", preview.call_args.args[0])

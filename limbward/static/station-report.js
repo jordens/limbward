@@ -8,10 +8,12 @@ const report = document.querySelector("#report");
 const navigation = document.querySelector("#sections");
 const title = document.querySelector("header h1");
 const note = document.querySelector("header p");
+const credit = document.querySelector("#prediction-credit");
 export let currentView = {
   ...initial,
   title: title.textContent,
   note: note.textContent,
+  credit: credit.textContent,
   navigation: navigation.innerHTML,
   figure: report.innerHTML,
 };
@@ -59,6 +61,7 @@ function displayView(result) {
   title.textContent = result.title;
   document.title = result.title + " · Limbward";
   note.textContent = result.note;
+  credit.textContent = result.credit;
   navigation.innerHTML = result.navigation;
   report.innerHTML = result.figure;
   showPrediction(result);

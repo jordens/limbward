@@ -44,7 +44,7 @@ python3 -m venv .venv
 
 **From a packaged build**, run the Windows x64 installer and open Limbward from Start. On Linux, run `pipx install ./limbward-0.1.0-py3-none-any.whl` with the downloaded filename, then `limbward --open`. [Manual build artifacts](https://github.com/jordens/limbward/actions/workflows/test.yml?query=event%3Aworkflow_dispatch) · [Releases](https://github.com/jordens/limbward/releases)
 
-The planner opens in your browser. **Explore stations** calculates the Berlin example with the installed astronomy. **Project JSON** downloads the issued forecast. To resume your own work, choose **Open event or project…**. The console shows the address if you close the tab. Press Ctrl+C in the console to quit.
+The planner opens in your browser. Choose **Open saved prediction** to inspect Berlin’s seven stations or **Plan another array** to scout new sites. To resume your own work, choose **Open event or project…**. The console shows the address if you close the tab. Press Ctrl+C in the console to quit.
 
 Select a stretch in Scout and calculate the station array. The quick global terrain preview can miss brief reappearances. Place the stations at accessible sites and check each aperture height and sightline. Moving a pin preserves a measured height or updates a terrain estimate for the new site. Save the project to resume editing and export each observer’s station field sheet for offline use. [Reading the station planner](docs/station-planner.md) · [Station heights](docs/data-acquisition.md#station-coordinates-and-heights-in-external-views)
 
@@ -60,7 +60,7 @@ Under **Prediction details**, choose **Compare stellar solution…** to recalcul
 
 Otherwise open a file:
 
-- **Limbward JSON** opens the scout or, if stations are present, the station planner. An issued project opens its saved station positions and contacts. Choose **Recalculate and edit stations** to start a new calculation with those apertures.
+- **Limbward JSON** opens Scout or, if stations are present, the station planner. A saved prediction opens with its original contacts. Choose **Recalculate a copy** to edit the stations in a new project.
 - **Published text (.txt)** opens the Occult path or RASC annual event browser. Choose a stretch and confirm the stellar component. For an Occult path, enter the aperture height above the WGS84 ellipsoid. Limbward recalculates the local limit at that height, so applying the published height correction again would count it twice. [Example annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) · [Single-event Spica path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Spica catalogue solution](benchmarks/spica-2024.json)
 
 ### Preparing lunar terrain offline

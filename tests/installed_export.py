@@ -77,11 +77,12 @@ def main(executable, output=None):
             with urlopen(base) as response:
                 home = response.read().decode()
                 assert f'<meta name="generator" content="{label} ·' in unescape(home)
-                project_url = re.search(r'href="([^"]+)" download>Project JSON', home)[
-                    1
-                ]
-            with urlopen(base + project_url) as response:
+                assert 'href="/berlin.project"' in home
+            with urlopen(base + "/berlin.project.json") as response:
                 project = json.load(response)
+            with urlopen(base + "/berlin.project") as response:
+                saved = response.read().decode()
+                assert project["prediction"]["provenance"]["computed_utc"] in saved
             with urlopen(base + "/events/berlin.project.json") as response:
                 event = json.load(response)
             event.update(

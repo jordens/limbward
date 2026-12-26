@@ -95,7 +95,6 @@ def model_sources(campaign, predicted):
         (s for s in predicted if s["name"] == campaign.get("active_station")), None
     )
     circumstances = campaign.get("circumstances", {})
-    provenance = campaign.get("provenance", {})
     ray = [
         *astrometry_notes(campaign, event, circumstances),
         *light_path_notes(campaign, event, circumstances),
@@ -119,8 +118,6 @@ def model_sources(campaign, predicted):
     if reference := reference_geometry(campaign):
         references.append(ModelNote("Reference geometry", reference))
     references.extend(event_references(event))
-    if time := provenance.get("computed_utc"):
-        references.append(ModelNote("Calculated at", time))
     return [
         ("Stellar ray at the Moon", ray),
         (
