@@ -2,12 +2,12 @@
 
 James Appleton’s video shows two dark intervals of ZC 2401. The Gaia DR3 replay with 60 m terrain and standard air predicts both, plus a short additional disappearance close to the first reappearance. The late pair allows a direct timing comparison with the published Occult forecast. [OASI forecast and recordings, table 2](https://oasi.org.uk/archive/observations/grazing_occs/grazing_occs.php) · [Timing diagram](https://oasi.org.uk/archive/observations/grazing_occs/20190326_ZC2401_timings.png)
 
-| Later contact | Observed UTC | Observed minus Occult | Observed minus Grazetrace |
+| Later contact | Observed UTC | Observed minus Occult | Observed minus Limbward |
 |---|---|---:|---:|
 | Disappearance | 03:30:14 | −6 s | −0.59 s |
 | Reappearance | 03:31:48 | +4 s | +0.49 s |
 
-The published video UTCs are rounded to whole seconds. Rounding each endpoint to the nearest second allows up to 1 s of rounding error in their difference. The late interval’s nominal duration residual is +1.08 s for Grazetrace and +10 s for the published Occult forecast. This recording resolves the larger discrepancy, while the smaller one is comparable to the rounding scale.
+The published video UTCs are rounded to whole seconds. Rounding each endpoint to the nearest second allows up to 1 s of rounding error in their difference. The late interval’s nominal duration residual is +1.08 s for Limbward and +10 s for the published Occult forecast. This recording resolves the larger discrepancy, while the smaller one is comparable to the rounding scale.
 
 ## What changes the prediction?
 
@@ -22,6 +22,6 @@ Changing only the stellar solution to Gaia DR4 in the 50 ms calculation gives th
 The fixed-site test compares the vacuum and standard-air sequences with Appleton’s video over 03:28:55–03:32:00 UTC. [Test](../tests/test_observed_contacts.py)
 
 ```sh
-python -m grazetrace.fetch --event benchmarks/tunstall-2019.json
+python -m limbward.fetch --event benchmarks/tunstall-2019.json
 python tests/test_observed_contacts.py Tunstall
 ```

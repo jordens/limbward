@@ -45,7 +45,7 @@ def main(argv=None):
         return search(argv[1:])
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="See also grazetrace search --help and grazetrace reduce --help.",
+        epilog="See also limbward search --help and limbward reduce --help.",
     )
     parser.add_argument("--version", action="version", version=build_label())
     parser.add_argument(
@@ -81,14 +81,17 @@ def main(argv=None):
     desktop = None
     if not args.download_only:
         directory = args.project_dir or (Path.home() if dialogs else Path.cwd())
-        history = Path.home() / ".grazetrace" / "recent.json"
-        previous = Path.home() / ".mooncult" / "recent.json"
-        if previous.is_file() and not history.exists():
-            history = previous
+        history = Path.home() / ".config" / "limbward" / "recent.json"
+        if not history.exists():
+            for name in (".grazetrace", ".mooncult"):
+                previous = Path.home() / name / "recent.json"
+                if previous.is_file():
+                    history = previous
+                    break
         desktop = DesktopProjects(directory, args.campaigns, history=history)
     root = Path(__file__).resolve().parents[1]
     if not (root / EXAMPLE_PROJECT).is_file():
-        root = Path(sysconfig.get_path("data")) / "share/grazetrace"
+        root = Path(sysconfig.get_path("data")) / "share/limbward"
 
     with PlanningSession(args.data or default_data_directory()) as session:
         app = create_app(session, args.campaigns, desktop, dialogs, root)
@@ -110,7 +113,7 @@ def main(argv=None):
             if args.open:
                 try:
                     with urlopen(url + "desktop-session", timeout=4) as response:
-                        if response.read(64) == b"grazetrace-desktop":
+                        if response.read(64) == b"limbward-desktop":
                             print(f"Open {url}", flush=True)
                             webbrowser.open(url)
                             return

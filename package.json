@@ -1,10 +1,10 @@
 {
-  "name": "grazetrace-planner",
+  "name": "limbward-planner",
   "private": true,
   "scripts": {
-    "lint": "eslint grazetrace/static tests/browser *.mjs",
-    "review:complexity": "ruff check grazetrace --select C901,PLR0913 --config lint.pylint.max-args=5 --output-format concise --exit-zero && eslint grazetrace/static --rule \"complexity: [warn, 10]\"",
-    "check:format": "prettier --check \"grazetrace/static/*.{js,css}\" \"tests/browser/*.mjs\" \"*.mjs\"",
+    "lint": "eslint limbward/static tests/browser *.mjs",
+    "review:complexity": "ruff check limbward --select C901,PLR0913 --config lint.pylint.max-args=5 --output-format concise --exit-zero && eslint limbward/static --rule \"complexity: [warn, 10]\"",
+    "check:format": "prettier --check \"limbward/static/*.{js,css}\" \"tests/browser/*.mjs\" \"*.mjs\"",
     "test:browser": "playwright test"
   },
   "license": "BSD-2-Clause",

@@ -25,7 +25,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tools/freeze.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $version = python -c "from importlib.metadata import version; print(version('grazetrace'))"
+          $version = python -c "from importlib.metadata import version; print(version('limbward'))"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" tools/windows.iss
       - name: Install, export a field sheet and uninstall
         if: env.PACKAGE_BUILD == 'true'
@@ -33,7 +33,7 @@ jobs:
       - name: Open the installed export offline
         if: env.PACKAGE_BUILD == 'true'
         env:
-          GRAZETRACE_FIELD_SHEET: ${{ runner.temp }}/field-sheet.html
+          LIMBWARD_FIELD_SHEET: ${{ runner.temp }}/field-sheet.html
         run: |
           npm ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -60,18 +60,18 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/paint-rock/lola60-cut-*.tif
-          key: paint-rock-native-${{ hashFiles('benchmarks/paint-rock-2024.json', 'grazetrace/preparation.py', 'grazetrace/polar_cache.py', 'grazetrace/terrain.py') }}
+          key: paint-rock-native-${{ hashFiles('benchmarks/paint-rock-2024.json', 'limbward/preparation.py', 'limbward/polar_cache.py', 'limbward/terrain.py') }}
       - name: Replay both Paint Rock instruments on native lunar terrain
         env:
-          GRAZETRACE_DATA: ${{ runner.temp }}/paint-rock
+          LIMBWARD_DATA: ${{ runner.temp }}/paint-rock
         run: |
-          python -m grazetrace.fetch --event benchmarks/paint-rock-2024.json
+          python -m limbward.fetch --event benchmarks/paint-rock-2024.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tests/test_observed_contacts.py PaintRock
   planner:
     runs-on: ubuntu-latest
     env:
-      GRAZETRACE_DATA: ${{ github.workspace }}/data
+      LIMBWARD_DATA: ${{ github.workspace }}/data
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,8 +82,8 @@ jobs:
       - name: Check Python source
         run: |
           python -m pip install --group lint
-          ruff format --check setup.py grazetrace benchmarks tests tools
-          ruff check setup.py grazetrace benchmarks tests tools
+          ruff format --check setup.py limbward benchmarks tests tools
+          ruff check setup.py limbward benchmarks tests tools
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -96,34 +96,34 @@ jobs:
       - name: Build and install the wheel
         run: |
           python -m pip wheel --no-deps --wheel-dir dist .
-          python -m pip install dist/grazetrace-*.whl
+          python -m pip install dist/limbward-*.whl
       - uses: actions/cache@v6
         with:
           path: data
-          key: reference-${{ hashFiles('grazetrace/fetch.py', 'grazetrace/zodiac.py', 'benchmarks/survey.py', 'events/berlin.project.json') }}
-      - run: python -m grazetrace.fetch
+          key: reference-${{ hashFiles('limbward/fetch.py', 'limbward/zodiac.py', 'benchmarks/survey.py', 'events/berlin.project.json') }}
+      - run: python -m limbward.fetch
       - run: python -m unittest discover -s tests
       - name: Verify the regional calendar against published 2026 North American limits
         run: |
-          grazetrace search --year 2026 --bbox=-170,15,-50,75 --max-vmag 6.5 --output "$RUNNER_TEMP/north-america-2026.html"
+          limbward search --year 2026 --bbox=-170,15,-50,75 --max-vmag 6.5 --output "$RUNNER_TEMP/north-america-2026.html"
           python benchmarks/survey.py "$RUNNER_TEMP/north-america-2026.html"
       - run: npx playwright install --with-deps --no-shell chromium
       - name: Export a field sheet with the installed planner
         run: |
-          python tests/installed_export.py "$(command -v grazetrace)" "$RUNNER_TEMP/smoke-sheet.html"
+          python tests/installed_export.py "$(command -v limbward)" "$RUNNER_TEMP/smoke-sheet.html"
         env:
           BROWSER: "true"
       - run: npm run test:browser
         env:
-          GRAZETRACE_FIELD_SHEET: ${{ runner.temp }}/smoke-sheet.html
+          LIMBWARD_FIELD_SHEET: ${{ runner.temp }}/smoke-sheet.html
       - run: npm run test:browser -- --grep download-only
         env:
-          GRAZETRACE_DOWNLOAD_ONLY: "1"
+          LIMBWARD_DOWNLOAD_ONLY: "1"
       - uses: actions/upload-artifact@v7
         if: env.PACKAGE_BUILD == 'true'
         with:
           archive: false
-          path: dist/grazetrace-*.whl
+          path: dist/limbward-*.whl
           retention-days: 3
           if-no-files-found: error
       - name: Generate the example field sheet on native lunar terrain
@@ -132,13 +132,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pages"
           # Keep the observing plan and acquire the native terrain and astronomy available to this build.
           jq 'del(.prediction, .astronomy_sha256, .iers_data_version, .terrain_sha256, .terrain_error_sha256) | .terrain = "auto"' events/berlin.project.json > "$RUNNER_TEMP/example.json"
-          python -m grazetrace.fetch --event "$RUNNER_TEMP/example.json" --height-errors
-          python -m grazetrace.predict "$RUNNER_TEMP/example.json" "$RUNNER_TEMP/example-prediction.json"
-          python -m grazetrace.planner "$RUNNER_TEMP/example-prediction.json" "$RUNNER_TEMP/pages/index.html"
+          python -m limbward.fetch --event "$RUNNER_TEMP/example.json" --height-errors
+          python -m limbward.predict "$RUNNER_TEMP/example.json" "$RUNNER_TEMP/example-prediction.json"
+          python -m limbward.planner "$RUNNER_TEMP/example-prediction.json" "$RUNNER_TEMP/pages/index.html"
       - name: Open the published example offline
         if: github.ref == 'refs/heads/main'
         env:
-          GRAZETRACE_FIELD_SHEET: ${{ runner.temp }}/pages/index.html
+          LIMBWARD_FIELD_SHEET: ${{ runner.temp }}/pages/index.html
         run: npm run test:browser -- --grep "station sheet links contacts offline"
       - name: Build regional graze calendars with the installed planner
         if: github.ref == 'refs/heads/main'
@@ -187,6 +187,6 @@ jobs:
       - name: Publish the tested installer and wheel
         run: |
           version="${GITHUB_REF_NAME#v}"
-          mv "Grazetrace-$version-windows-x64.exe" Grazetrace-windows-x64.exe
+          mv "Limbward-$version-windows-x64.exe" Limbward-windows-x64.exe
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            Grazetrace-windows-x64.exe "grazetrace-$version-py3-none-any.whl"
+            Limbward-windows-x64.exe "limbward-$version-py3-none-any.whl"

@@ -1,6 +1,6 @@
 import unittest
 
-from grazetrace.occult import annual_paths, read_path
+from limbward.occult import annual_paths, read_path
 
 
 class PublishedPath(unittest.TestCase):

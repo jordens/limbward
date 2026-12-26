@@ -14,22 +14,22 @@ from astropy import units as u
 from astropy.time import Time
 from astropy.utils import iers
 
-from grazetrace.batch import main as issue
-from grazetrace.comparison import comparison_axes, comparison_figure
-from grazetrace.fetch import KERNELS, default_data_directory
-from grazetrace.geometry import (
+from limbward.batch import main as issue
+from limbward.comparison import comparison_axes, comparison_figure
+from limbward.fetch import KERNELS, default_data_directory
+from limbward.geometry import (
     atmospheric_offset,
     location,
     propagated_star,
     shadow_track,
 )
-from grazetrace.observations import observed_profiles
-from grazetrace.preparation import scan_terrain, window_meridians
-from grazetrace.reduction import main as reduce_cli
-from grazetrace.reduction import match_contacts, reduce_contacts
-from grazetrace.shadow import clearance, dark_intervals
-from grazetrace.station_prediction import station_contacts
-from grazetrace.terrain import load_terrain
+from limbward.observations import observed_profiles
+from limbward.preparation import scan_terrain, window_meridians
+from limbward.reduction import main as reduce_cli
+from limbward.reduction import match_contacts, reduce_contacts
+from limbward.shadow import clearance, dark_intervals
+from limbward.station_prediction import station_contacts
+from limbward.terrain import load_terrain
 
 DATA = default_data_directory()
 
@@ -72,7 +72,7 @@ def recorded_terrain(event, sites, epoch, half):
     name = scan_terrain(DATA, *window_meridians(windows, star), offline=True)
     if name is None:
         raise unittest.SkipTest(
-            "Prepare the event's polar terrain with grazetrace.fetch --event."
+            "Prepare the event's polar terrain with limbward.fetch --event."
         )
     return load_terrain(DATA / name)
 

@@ -6,8 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from grazetrace.campaign import editable_project
-from grazetrace.projects import DesktopProjects, ProjectChanged
+from limbward.campaign import editable_project
+from limbward.projects import DesktopProjects, ProjectChanged
 
 
 class ProjectFiles(unittest.TestCase):

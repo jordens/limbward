@@ -8,10 +8,10 @@ from astropy.coordinates import AltAz, get_body
 from astropy.time import Time
 from astropy.utils import iers
 
-from grazetrace.fetch import default_data_directory
-from grazetrace.geometry import location, propagated_star, stellar_ray, target_pointing
-from grazetrace.preparation import track_preview
-from grazetrace.survey import clipped_parts, map_rows, search
+from limbward.fetch import default_data_directory
+from limbward.geometry import location, propagated_star, stellar_ray, target_pointing
+from limbward.preparation import track_preview
+from limbward.survey import clipped_parts, map_rows, search
 
 
 class RegionalSearch(unittest.TestCase):

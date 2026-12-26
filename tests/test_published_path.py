@@ -12,9 +12,9 @@ from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from astropy.utils import iers
 
-from grazetrace.corridor import ground_point, mean_limit, transect_geometry
-from grazetrace.fetch import KERNELS, default_data_directory
-from grazetrace.geometry import (
+from limbward.corridor import ground_point, mean_limit, transect_geometry
+from limbward.fetch import KERNELS, default_data_directory
+from limbward.geometry import (
     location,
     observing_circumstances,
     propagated_star,
@@ -22,7 +22,7 @@ from grazetrace.geometry import (
     target_pointing,
     unit,
 )
-from grazetrace.shadow import axis_angle, depth_meridians
+from limbward.shadow import axis_angle, depth_meridians
 
 DATA = default_data_directory()
 

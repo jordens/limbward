@@ -9,9 +9,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 
-from grazetrace.fetch import default_data_directory
-from grazetrace.identity import generator
-from grazetrace.workbench import main
+from limbward.fetch import default_data_directory
+from limbward.identity import generator
+from limbward.workbench import main
 
 
 class ProjectPage(HTMLParser):

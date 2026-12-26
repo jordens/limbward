@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
 
-from grazetrace.fetch import default_data_directory
+from limbward.fetch import default_data_directory
 
 
 def map_data(sheet):
@@ -67,7 +67,7 @@ def main(executable, output=None):
                     )
                 try:
                     with urlopen(base + "/desktop-session", timeout=2) as response:
-                        assert response.read() == b"grazetrace-desktop"
+                        assert response.read() == b"limbward-desktop"
                     break
                 except OSError:
                     time.sleep(1)
@@ -97,7 +97,7 @@ def main(executable, output=None):
             )
             with urlopen(request, timeout=600) as response:
                 sheet = response.read().decode()
-                roads_unavailable = "X-Grazetrace-Offline-Roads" in response.headers
+                roads_unavailable = "X-Limbward-Offline-Roads" in response.headers
             generated = map_data(sheet)
             assert f'<meta name="generator" content="{label} ·' in unescape(sheet)
             assert generated["event"]["prediction"]["provenance"][
@@ -120,7 +120,7 @@ def main(executable, output=None):
             event["stations"][0]["longitude"] += 1
             request.data = json.dumps(event).encode()
             with urlopen(request, timeout=600) as response:
-                assert response.headers["X-Grazetrace-Offline-Roads"] == "unavailable"
+                assert response.headers["X-Limbward-Offline-Roads"] == "unavailable"
                 sheet = response.read().decode()
                 assert f"Station {project['active_station']} field sheet" in sheet
                 assert map_data(sheet)["road_error"]

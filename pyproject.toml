@@ -1,11 +1,11 @@
 [project]
-name = "grazetrace"
+name = "limbward"
 version = "0.1.0"
 description = "Lunar grazing occultation station planner"
 readme = "README.md"
 license = "BSD-2-Clause"
-authors = [{name = "grazetrace contributors"}]
-license-files = ["LICENSE", "grazetrace/vendor/leaflet/LICENSE", "NOTICE.md"]
+authors = [{name = "Limbward contributors"}]
+license-files = ["LICENSE", "limbward/vendor/leaflet/LICENSE", "NOTICE.md"]
 requires-python = ">=3.11"
 dependencies = [
     "Flask>=3.1",
@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.scripts]
-grazetrace = "grazetrace.workbench:main"
+limbward = "limbward.workbench:main"
 
 [project.urls]
 Source = "https://github.com/jordens/grazetrace"
@@ -41,11 +41,11 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["grazetrace"]
+packages = ["limbward"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-grazetrace = ["_revision.txt", "templates/*.html", "static/*.js", "static/*.css", "vendor/leaflet/*", "vendor/leaflet/images/*.png"]
+limbward = ["_revision.txt", "templates/*.html", "static/*.js", "static/*.css", "vendor/leaflet/*", "vendor/leaflet/images/*.png"]
 
 [tool.setuptools.data-files]
-"share/grazetrace/events" = ["events/berlin.project.json"]
+"share/limbward/events" = ["events/berlin.project.json"]

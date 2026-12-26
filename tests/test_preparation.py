@@ -11,15 +11,15 @@ import rasterio
 from rasterio.coords import BoundingBox
 from rasterio.transform import from_origin
 
-from grazetrace.fetch import LOLA, LOLA_MIRROR, fetch
-from grazetrace.polar_cache import (
+from limbward.fetch import LOLA, LOLA_MIRROR, fetch
+from limbward.polar_cache import (
     cached_crops,
     polar_crop,
     raster_rows,
     remote_revision,
 )
-from grazetrace.preparation import depth_window, resolve_terrain, scan_terrain
-from grazetrace.terrain import PolarLola, terrain_checksums
+from limbward.preparation import depth_window, resolve_terrain, scan_terrain
+from limbward.terrain import PolarLola, terrain_checksums
 
 
 class ReferenceDownload(unittest.TestCase):
@@ -30,13 +30,13 @@ class ReferenceDownload(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             for responses in ([BytesIO(b"wrong")], [outage, BytesIO(b"wrong")]):
-                with patch("grazetrace.fetch.urlopen", side_effect=responses) as get:
+                with patch("limbward.fetch.urlopen", side_effect=responses) as get:
                     with self.assertRaisesRegex(ValueError, "digest changed"):
                         fetch(directory, files=files)
                     self.assertEqual(get.call_count, len(responses))
                     self.assertEqual(list(directory.iterdir()), [])
             with patch(
-                "grazetrace.fetch.urlopen", side_effect=[outage, BytesIO(b"reference")]
+                "limbward.fetch.urlopen", side_effect=[outage, BytesIO(b"reference")]
             ) as get:
                 fetch(directory, files=files)
                 self.assertEqual(get.call_args.args[0], LOLA_MIRROR + "LDEM_16.IMG")
@@ -50,8 +50,8 @@ class NativeCrop(unittest.TestCase):
         reply = MagicMock()
         reply.__enter__.return_value.headers = {"ETag": '"revision"'}
         with (
-            patch("grazetrace.polar_cache.sleep"),
-            patch("grazetrace.polar_cache.urlopen", side_effect=[unavailable, reply]),
+            patch("limbward.polar_cache.sleep"),
+            patch("limbward.polar_cache.urlopen", side_effect=[unavailable, reply]),
         ):
             self.assertEqual(remote_revision(url), ('"revision"', "", ""))
 

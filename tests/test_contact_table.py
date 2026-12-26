@@ -1,7 +1,7 @@
 import unittest
 from xml.etree import ElementTree
 
-from grazetrace.contact_table import contact_table
+from limbward.contact_table import contact_table
 
 
 class ContactTable(unittest.TestCase):

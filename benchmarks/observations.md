@@ -7,17 +7,17 @@ For an expedition with an issued station project and an IOTA 2008 lunar report, 
 Reduction checks the issued input fingerprint. If a project predates that check, preserve the original and issue a new prediction to a separate file for the comparison.
 
 ```sh
-grazetrace reduce expedition.project.json observations.dat --iota-target S109952 --output reduction
+limbward reduce expedition.project.json observations.dat --iota-target S109952 --output reduction
 ```
 
-The CSV preserves the reported kind and UTC for every contact. To review a classification, edit the adopted kind in a copy and run `grazetrace reduce expedition.project.json reviewed.csv --output reviewed-reduction`. The SVG shows ray minus skyline at every observation and observed minus calculated time for matched contacts. The optional CSV column `time_accuracy_s` supplies the reported timing tolerance in seconds.
+The CSV preserves the reported kind and UTC for every contact. To review a classification, edit the adopted kind in a copy and run `limbward reduce expedition.project.json reviewed.csv --output reviewed-reduction`. The SVG shows ray minus skyline at every observation and observed minus calculated time for matched contacts. The optional CSV column `time_accuracy_s` supplies the reported timing tolerance in seconds.
 
-The matcher uses ordered sequence alignment: skip either contact, or pair them and extend the best alignment of the preceding contacts. For each observer, Grazetrace admits only same-kind pairs within `--gate` seconds, maximizes the pair count, then minimizes their total absolute time difference. [Needleman & Wunsch (1970), dynamic programming for sequence alignment](https://www.sciencedirect.com/science/article/pii/0022283670900574)
+The matcher uses ordered sequence alignment: skip either contact, or pair them and extend the best alignment of the preceding contacts. For each observer, Limbward admits only same-kind pairs within `--gate` seconds, maximizes the pair count, then minimizes their total absolute time difference. [Needleman & Wunsch (1970), dynamic programming for sequence alignment](https://www.sciencedirect.com/science/article/pii/0022283670900574)
 
-From the checkout, prepare the terrain and replay both Paint Rock instruments. Set `GRAZETRACE_DATA` to use a specific cache for both commands. [Benchmark results](README.md) · [Test](../tests/test_observed_contacts.py)
+From the checkout, prepare the terrain and replay both Paint Rock instruments. Set `LIMBWARD_DATA` to use a specific cache for both commands. [Benchmark results](README.md) · [Test](../tests/test_observed_contacts.py)
 
 ```sh
-python -m grazetrace.fetch --event benchmarks/paint-rock-2024.json
+python -m limbward.fetch --event benchmarks/paint-rock-2024.json
 python tests/test_observed_contacts.py PaintRock
 ```
 
@@ -25,8 +25,8 @@ For a plot of measured limb heights against the predicted skyline at the recorde
 
 ```sh
 mkdir -p build
-python -m grazetrace.predict benchmarks/paint-rock-2024.json build/paint-rock.json
-python -m grazetrace.planner build/paint-rock.json build/paint-rock.svg --comparison
+python -m limbward.predict benchmarks/paint-rock-2024.json build/paint-rock.json
+python -m limbward.planner build/paint-rock.json build/paint-rock.svg --comparison
 ```
 
 An observation record may give `time_accuracy_s` as a symmetric tolerance on its recorded UTCs. The residual bars span the sampled ray-minus-skyline values inside each tolerance interval. When a single station covers every plotted limb angle, its ray and clock provide the common axes. Otherwise each skyline is shown relative to its own station ray at reception UTC.
@@ -146,4 +146,4 @@ time. Flash recovery alone would hide the surplus contacts and missed darkness.
 
 In the Paint Rock replay above, the ten Dunham1 video contacts have a mean absolute timing error of 0.047 s and a mean absolute radial residual of 7.5 m. The eight Dunham2 contacts give 0.141 s and 22.7 m. The radial residual compares the ray and skyline at the recorded UTC. Including the Moon’s translation across ridge depths shifted each contact by less than 0.023 s and preserved the sequence. [Station records](paint-rock-2024.json) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles4.zip)
 
-Across the 73 sea-level entries in Occult’s southern path, Grazetrace’s closest approach was 0.07–1.26 s later. Solar cusp angles agreed within 0.032° across both published limits. Occult also places component Ab’s path about 100 m south and 0.2 s earlier than Aa’s. Grazetrace models one point source per project. [Event](spica-2024.json) · [Path rows](spica-occult-path.csv) · [Occult southern path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Northern path](https://occultations.org/publications/rasc/2024/20241127SpicaNlimit.txt) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles1.zip)
+Across the 73 sea-level entries in Occult’s southern path, Limbward’s closest approach was 0.07–1.26 s later. Solar cusp angles agreed within 0.032° across both published limits. Occult also places component Ab’s path about 100 m south and 0.2 s earlier than Aa’s. Limbward models one point source per project. [Event](spica-2024.json) · [Path rows](spica-occult-path.csv) · [Occult southern path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Northern path](https://occultations.org/publications/rasc/2024/20241127SpicaNlimit.txt) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles1.zip)

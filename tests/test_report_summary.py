@@ -1,8 +1,8 @@
 import unittest
 from datetime import UTC, datetime
 
-from grazetrace.report_notes import observing_summary
-from grazetrace.templating import aperture_height, target_heading
+from limbward.report_notes import observing_summary
+from limbward.templating import aperture_height, target_heading
 
 
 class StationSummary(unittest.TestCase):

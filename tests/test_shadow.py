@@ -2,15 +2,15 @@ import unittest
 
 import numpy as np
 
-from grazetrace.astrometry import contact_modes
-from grazetrace.shadow import (
+from limbward.astrometry import contact_modes
+from limbward.shadow import (
     contact_radial_rates,
     dark_intervals,
     interval_extrema,
     terrain_timing_scale,
 )
-from grazetrace.stations import station_grid
-from grazetrace.transect import crossing_bands
+from limbward.stations import station_grid
+from limbward.transect import crossing_bands
 
 
 class StationTimeline(unittest.TestCase):

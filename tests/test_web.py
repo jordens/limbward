@@ -9,10 +9,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import URLError
 
-from grazetrace.projects import DesktopProjects
-from grazetrace.session import PlanningSession
-from grazetrace.templating import render_page
-from grazetrace.web import create_app
+from limbward.projects import DesktopProjects
+from limbward.session import PlanningSession
+from limbward.templating import render_page
+from limbward.web import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = "http://127.0.0.1:8765"
@@ -34,7 +34,7 @@ class DesktopRequests(unittest.TestCase):
         app = create_app(
             SimpleNamespace(data_directory=ROOT / "data"), [], None, None, ROOT
         )
-        bench = app.extensions["grazetrace"]
+        bench = app.extensions["limbward"]
         events = {
             release: SimpleNamespace(
                 event={
@@ -58,7 +58,7 @@ class DesktopRequests(unittest.TestCase):
             SimpleNamespace(data_directory=ROOT / "data"), [], None, None, ROOT
         ).test_client()
         with patch(
-            "grazetrace.catalogue.gaia_star",
+            "limbward.catalogue.gaia_star",
             side_effect=AssertionError("unexpected Gaia request"),
         ):
             for target in ("ZC 1487", "XZ80Q SAO 98967"):
@@ -141,7 +141,7 @@ class DesktopRequests(unittest.TestCase):
     def test_first_download_can_be_retried_from_scout(self):
         with TemporaryDirectory() as directory, PlanningSession(directory) as session:
             client = create_app(session, [], None, None, ROOT).test_client()
-            with patch("grazetrace.fetch.urlopen", side_effect=URLError("offline")):
+            with patch("limbward.fetch.urlopen", side_effect=URLError("offline")):
                 response = client.get("/berlin.project?scout")
             self.assertEqual(response.status_code, 502)
             self.assertIn("de440s.bsp", response.get_data(as_text=True))
@@ -173,16 +173,16 @@ class DesktopRequests(unittest.TestCase):
             b"source_id,angular_distance,magnitude_difference,probable_match\n"
             b"42,2.1,0.01,true\n43,80.1,1.5,false\n"
         )
-        with patch("grazetrace.catalogue.urlopen", return_value=BytesIO(neighbours)):
+        with patch("limbward.catalogue.urlopen", return_value=BytesIO(neighbours)):
             choices = client.post("/stellar-solution", data=data, **local)
         self.assertEqual(choices.status_code, 200)
         for candidate in ("Gaia DR4 42", "Gaia DR4 43"):
             self.assertIn(candidate, choices.get_data(as_text=True))
         with (
             patch(
-                "grazetrace.web.gaia_star", return_value={"source": "Gaia DR4 43"}
+                "limbward.web.gaia_star", return_value={"source": "Gaia DR4 43"}
             ) as lookup,
-            patch("grazetrace.web.open_event", return_value="new prediction") as opened,
+            patch("limbward.web.open_event", return_value="new prediction") as opened,
         ):
             result = client.post(
                 "/plan?stellar", data=dict(data, designation="Gaia DR4 43"), **local
@@ -204,7 +204,7 @@ class DesktopRequests(unittest.TestCase):
 
         def lookup(*responses):
             with patch(
-                "grazetrace.catalogue.urlopen", side_effect=map(BytesIO, responses)
+                "limbward.catalogue.urlopen", side_effect=map(BytesIO, responses)
             ):
                 return client.post(
                     "/plan?star",
@@ -235,7 +235,7 @@ class DesktopRequests(unittest.TestCase):
             b"ref_epoch,ra,dec,pmra,pmdec,parallax,radial_velocity,ra_error,dec_error\n"
             b"42,all_source_astrometry,42,,2016,90,20,,,,,0.2,0.3\n"
         )
-        with patch("grazetrace.catalogue.urlopen", return_value=BytesIO(catalogue)):
+        with patch("limbward.catalogue.urlopen", return_value=BytesIO(catalogue)):
             result = client.post(
                 "/plan?star",
                 data={"id": "Gaia DR4 42"},
@@ -254,7 +254,7 @@ class DesktopRequests(unittest.TestCase):
             SimpleNamespace(data_directory=ROOT), [], None, None, ROOT
         ).test_client()
         orbit = b"source_id,astrometry_origin\n42,nss_two_body_orbit\n"
-        with patch("grazetrace.catalogue.urlopen", return_value=BytesIO(orbit)):
+        with patch("limbward.catalogue.urlopen", return_value=BytesIO(orbit)):
             result = client.post(
                 "/plan?star",
                 base_url=LOCAL,
@@ -275,7 +275,7 @@ class DesktopRequests(unittest.TestCase):
         )
         self.assertEqual(invalid.status_code, 400)
         self.assertEqual(invalid.mimetype, "text/plain")
-        with patch("grazetrace.web.update_stations", return_value="updated") as update:
+        with patch("limbward.web.update_stations", return_value="updated") as update:
             event = {"title": "Portable project"}
             edited = client.post(
                 "/plan",
@@ -285,7 +285,7 @@ class DesktopRequests(unittest.TestCase):
             )
             self.assertEqual(edited.status_code, 200)
             update.assert_called_once_with(event, None)
-        with patch("grazetrace.web.open_event", return_value="scouting") as opened:
+        with patch("limbward.web.open_event", return_value="scouting") as opened:
             plan = '{"title":"' + "x" * 510_000 + '"}'
             rescout = client.post(
                 "/plan?scout",
@@ -303,9 +303,7 @@ class DesktopRequests(unittest.TestCase):
         )
         self.assertEqual(malformed.status_code, 400)
         with (
-            patch(
-                "grazetrace.web.render_page", side_effect=KeyError("renderer defect")
-            ),
+            patch("limbward.web.render_page", side_effect=KeyError("renderer defect")),
             self.assertLogs(app.logger, "ERROR") as errors,
         ):
             broken = client.get("/new", base_url=LOCAL)

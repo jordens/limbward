@@ -312,9 +312,11 @@ def global_surface(site, directory, *, mode="point"):
 
 def lookup_surface(site, directory):
     lon, lat = site["longitude"], site["latitude"]
-    mode = os.environ.get("GRAZETRACE_ELEVATION", "point")
+    mode = os.environ.get(
+        "LIMBWARD_ELEVATION", os.getenv("GRAZETRACE_ELEVATION", "point")
+    )
     if mode not in ("point", "direct", "offline"):
-        raise RuntimeError("GRAZETRACE_ELEVATION must be point, direct or offline")
+        raise RuntimeError("LIMBWARD_ELEVATION must be point, direct or offline")
     # Coarse geographic extent; the provider decides actual survey coverage.
     if mode != "offline" and 5.8 <= lon <= 15.1 and 47.2 <= lat <= 55.1:
         try:
@@ -330,7 +332,7 @@ def german_ground(lon, lat, directory):
     # PointRequest specifies geographic degrees and DHHN2016 normal heights.
     payload = {
         "Type": "PointRequest",
-        "ID": "Grazetrace",
+        "ID": "Limbward",
         "Attributes": {"Longitude": lon, "Latitude": lat},
     }
     request = Request(

@@ -7,7 +7,7 @@ from importlib.metadata import PackageNotFoundError, distribution, version
 from pathlib import Path
 
 SOURCE = "https://github.com/jordens/grazetrace"
-COPYRIGHT = "© 2026 grazetrace contributors"
+COPYRIGHT = "© 2026 Limbward contributors"
 
 
 @cache
@@ -32,22 +32,22 @@ def revision():
 
 
 def format_build(release, git_revision):
-    label = f"Grazetrace {release}"
+    label = f"Limbward {release}"
     return f"{label} ({git_revision})" if git_revision else label
 
 
 def prediction_build(provenance):
     """Display the issuing build, including projects carrying only a generator credit."""
     software = provenance.get("software", {})
-    if release := software.get("grazetrace"):
-        return format_build(release, software.get("grazetrace_revision"))
+    if release := software.get("limbward"):
+        return format_build(release, software.get("limbward_revision"))
     return (provenance.get("generator") or "").partition(" · ")[0]
 
 
 @cache
 def build_label():
     try:
-        release = version("grazetrace")
+        release = version("limbward")
     except PackageNotFoundError:
         with (
             Path(__file__)
@@ -69,4 +69,4 @@ def software_license():
     local = Path(__file__).resolve().parents[1] / "LICENSE"
     if local.is_file() and (local.parent / "NOTICE.md").is_file():
         return local.read_text(encoding="utf-8")
-    return distribution("grazetrace").read_text("licenses/LICENSE")
+    return distribution("limbward").read_text("licenses/LICENSE")

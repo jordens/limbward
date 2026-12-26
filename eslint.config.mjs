@@ -5,12 +5,12 @@ export default [
   js.configs.recommended,
   { rules: { "max-params": ["error", 5] } },
   {
-    files: ["grazetrace/static/*.js"],
+    files: ["limbward/static/*.js"],
     languageOptions: { sourceType: "script", globals: globals.browser },
     rules: { "no-unused-vars": ["error", { ignoreRestSiblings: true }] },
   },
   {
-    files: ["grazetrace/static/station-{editor,map}.js"],
+    files: ["limbward/static/station-{editor,map}.js"],
     languageOptions: { sourceType: "module" },
   },
   {

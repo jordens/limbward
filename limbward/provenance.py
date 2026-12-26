@@ -82,7 +82,7 @@ def prediction_provenance(terrain, astronomy, *, stellar_epoch_utc, used_height_
 def prediction_software():
     """Identify the running numerical stack without recording local paths."""
     packages = (
-        "grazetrace",
+        "limbward",
         "astropy",
         "numpy",
         "scipy",
@@ -91,7 +91,7 @@ def prediction_software():
         "rasterio",
     )
     software = {
-        "grazetrace_revision": revision(),
+        "limbward_revision": revision(),
         "python": platform.python_version(),
         "cspice": spice.tkvrsn("TOOLKIT"),
         "gdal": rasterio.__gdal_version__,

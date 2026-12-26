@@ -1,15 +1,15 @@
-# Grazetrace
+# Limbward
 
-During a lunar graze, a star skims the Moon’s apparent edge (the limb). Lunar ridges can hide and reveal the star several times. Grazetrace helps you place telescopes and predict those contacts at each station.
+During a lunar graze, a star skims the Moon’s apparent edge (the limb). Lunar ridges can hide and reveal the star several times. Limbward helps you place telescopes and predict those contacts at each station.
 
-[How Grazetrace calculates a station contact](docs/graze_geometry.md#the-station-prediction) · [Identify the inputs and software behind an issued forecast](docs/data-acquisition.md#tracing-an-issued-prediction)
+[How Limbward calculates a station contact](docs/graze_geometry.md#the-station-prediction) · [Identify the inputs and software behind an issued forecast](docs/data-acquisition.md#tracing-an-issued-prediction)
 
 ## Find a graze
 
 Browse the [2027 regional lunar graze calendars](https://jordens.github.io/grazetrace/calendars/). You can also generate a calendar for your own region and interval.
 
 ```sh
-grazetrace search --year 2027 --bbox=-12,35,45,72 --output europe-2027.html
+limbward search --year 2027 --bbox=-12,35,45,72 --output europe-2027.html
 ```
 
 Pan or zoom to list tracks in view. Click a track to read its local UTC, then choose **Download event for Scout** to plan stations for that stretch.
@@ -31,7 +31,7 @@ Preview [station B’s field sheet](https://jordens.github.io/grazetrace/) for t
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\python -m pip install -e .
-.\.venv\Scripts\grazetrace --open
+.\.venv\Scripts\limbward --open
 ```
 
 On Linux or macOS:
@@ -39,10 +39,10 @@ On Linux or macOS:
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -e .
-.venv/bin/grazetrace --open
+.venv/bin/limbward --open
 ```
 
-**From a packaged build**, run the Windows x64 installer and open Grazetrace from Start. On Linux, run `pipx install ./grazetrace-0.1.0-py3-none-any.whl` with the downloaded filename, then `grazetrace --open`. [Manual build artifacts](https://github.com/jordens/grazetrace/actions/workflows/test.yml?query=event%3Aworkflow_dispatch) · [Releases](https://github.com/jordens/grazetrace/releases)
+**From a packaged build**, run the Windows x64 installer and open Limbward from Start. On Linux, run `pipx install ./limbward-0.1.0-py3-none-any.whl` with the downloaded filename, then `limbward --open`. [Manual build artifacts](https://github.com/jordens/grazetrace/actions/workflows/test.yml?query=event%3Aworkflow_dispatch) · [Releases](https://github.com/jordens/grazetrace/releases)
 
 The planner opens in your browser. **Explore stations** calculates the Berlin example with the installed astronomy. **Project JSON** downloads the issued forecast. To resume your own work, choose **Open event or project…**. The console shows the address if you close the tab. Press Ctrl+C in the console to quit.
 
@@ -60,15 +60,15 @@ Under **Prediction details**, choose **Compare stellar solution…** to recalcul
 
 Otherwise open a file:
 
-- **Grazetrace JSON** opens the scout or, if stations are present, the station planner. An issued project opens its saved station positions and contacts. Choose **Recalculate and edit stations** to start a new calculation with those apertures.
-- **Published text (.txt)** opens the Occult path or RASC annual event browser. Choose a stretch and confirm the stellar component. For an Occult path, enter the aperture height above the WGS84 ellipsoid. Grazetrace recalculates the local limit at that height, so applying the published height correction again would count it twice. [Example annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) · [Single-event Spica path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Spica catalogue solution](benchmarks/spica-2024.json)
+- **Limbward JSON** opens the scout or, if stations are present, the station planner. An issued project opens its saved station positions and contacts. Choose **Recalculate and edit stations** to start a new calculation with those apertures.
+- **Published text (.txt)** opens the Occult path or RASC annual event browser. Choose a stretch and confirm the stellar component. For an Occult path, enter the aperture height above the WGS84 ellipsoid. Limbward recalculates the local limit at that height, so applying the published height correction again would count it twice. [Example annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) · [Single-event Spica path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Spica catalogue solution](benchmarks/spica-2024.json)
 
 ### Preparing lunar terrain offline
 
 While online, calculate the station array, or warm the cache for a particular event from the command line:
 
 ```sh
-python -m grazetrace.fetch --event events/berlin.project.json
+python -m limbward.fetch --event events/berlin.project.json
 ```
 
 Add `--height-errors` for the polar height-uncertainty grid. [Cache location, transfer and recovery](docs/data-acquisition.md#file-placement-and-cleanup)
@@ -77,11 +77,11 @@ For batch prediction and export from an activated environment:
 
 ```sh
 mkdir -p build
-python -m grazetrace.predict station-plan.json build/prediction.json
-python -m grazetrace.planner build/prediction.json build/field.html
+python -m limbward.predict station-plan.json build/prediction.json
+python -m limbward.planner build/prediction.json build/field.html
 ```
 
-For station measurements in a portable project, run `python -m grazetrace.predict station-plan.json result.project.json --project-only`. Open the result in the planner to continue editing.
+For station measurements in a portable project, run `python -m limbward.predict station-plan.json result.project.json --project-only`. Open the result in the planner to continue editing.
 
 [Published observations and forecast comparisons](benchmarks/README.md) · [Geometry and numerical methods](docs/graze_geometry.md) · [BSD 2-Clause licence](LICENSE) · [Third-party notices](NOTICE.md)
 
@@ -89,4 +89,4 @@ For station measurements in a portable project, run `python -m grazetrace.predic
 
 Install the development tools with `python -m pip install --group lint` and `npm ci`. Run `npm run review:complexity` in the activated environment to locate long parameter lists and branching hotspots in the planner.
 
-From the activated Python environment, run `python -m grazetrace.fetch` for the reference kernels and global terrain, then `python -m unittest discover -s tests`. For browser tests run `npx playwright install --no-shell chromium` and `npm run test:browser`. Set `CHROME_BIN` to use an installed Chromium executable.
+From the activated Python environment, run `python -m limbward.fetch` for the reference kernels and global terrain, then `python -m unittest discover -s tests`. For browser tests run `npx playwright install --no-shell chromium` and `npm run test:browser`. Set `CHROME_BIN` to use an installed Chromium executable.

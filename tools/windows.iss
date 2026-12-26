@@ -1,21 +1,21 @@
 [Setup]
-AppName=Grazetrace
-AppPublisher=grazetrace contributors
+AppName=Limbward
+AppPublisher=Limbward contributors
 AppPublisherURL=https://github.com/jordens/grazetrace
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\Grazetrace
+DefaultDirName={localappdata}\Programs\Limbward
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 DisableProgramGroupPage=yes
 OutputDir=..\build\installer
-OutputBaseFilename=Grazetrace-{#AppVersion}-windows-x64
-UninstallDisplayIcon={app}\Grazetrace.exe
+OutputBaseFilename=Limbward-{#AppVersion}-windows-x64
+UninstallDisplayIcon={app}\Limbward.exe
 
 [Files]
-Source: "..\build\desktop\Grazetrace\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\build\desktop\Limbward\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{userprograms}\Grazetrace"; Filename: "{app}\Grazetrace.exe"; Parameters: "--open"
+Name: "{userprograms}\Limbward"; Filename: "{app}\Limbward.exe"; Parameters: "--open"
 
 [Run]
-Filename: "{app}\Grazetrace.exe"; Parameters: "--open"; Description: "Open Grazetrace"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\Limbward.exe"; Parameters: "--open"; Description: "Open Limbward"; Flags: postinstall nowait skipifsilent

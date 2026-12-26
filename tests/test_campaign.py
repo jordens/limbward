@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from grazetrace.campaign import load_campaign
-from grazetrace.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
-from grazetrace.geometry import RAY_MODEL
-from grazetrace.report_notes import light_path_notes
-from grazetrace.roads import configured_road_extract, station_roads
+from limbward.campaign import load_campaign
+from limbward.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
+from limbward.geometry import RAY_MODEL
+from limbward.report_notes import light_path_notes
+from limbward.roads import configured_road_extract, station_roads
 
 
 class CampaignFiles(unittest.TestCase):

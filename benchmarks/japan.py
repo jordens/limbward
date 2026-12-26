@@ -15,20 +15,20 @@ from astropy.utils import iers
 from scipy.ndimage import map_coordinates
 from sequence import Recording
 
-from grazetrace.fetch import (
+from limbward.fetch import (
     KERNELS,
     astronomy_inputs,
     default_data_directory,
     digest,
     verify_astronomy,
 )
-from grazetrace.geometry import location, propagated_star, shadow_track
-from grazetrace.ground import geoid_undulation
-from grazetrace.identity import build_label
-from grazetrace.preparation import scan_terrain, terrain_file, window_meridians
-from grazetrace.shadow import clearance, depth_meridians
-from grazetrace.station_prediction import station_contacts
-from grazetrace.terrain import PolarLola, load_terrain
+from limbward.geometry import location, propagated_star, shadow_track
+from limbward.ground import geoid_undulation
+from limbward.identity import build_label
+from limbward.preparation import scan_terrain, terrain_file, window_meridians
+from limbward.shadow import clearance, depth_meridians
+from limbward.station_prediction import station_contacts
+from limbward.terrain import PolarLola, load_terrain
 
 STARS = {
     "1072": (105.60648278807, 17.75563899352, 4.1788, 19.639, 26.865, 24.31),

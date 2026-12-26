@@ -7,8 +7,8 @@ from unittest.mock import patch
 from shapely import box
 from shapely.geometry import mapping, shape
 
-from grazetrace.landmarks import station_landmarks
-from grazetrace.roads import local_bounds, station_bounds
+from limbward.landmarks import station_landmarks
+from limbward.roads import local_bounds, station_bounds
 
 
 class StationLandmarks(unittest.TestCase):
@@ -31,7 +31,7 @@ class StationLandmarks(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch(
-                "grazetrace.landmarks.download_vectors",
+                "limbward.landmarks.download_vectors",
                 side_effect=ValueError("offline"),
             ) as fetch,
         ):
@@ -85,9 +85,7 @@ class StationLandmarks(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as tmp,
-            patch(
-                "grazetrace.landmarks.download_vectors", side_effect=download
-            ) as fetch,
+            patch("limbward.landmarks.download_vectors", side_effect=download) as fetch,
         ):
             directory = Path(tmp)
             layers, missing = station_landmarks(stations, directory, download=True)

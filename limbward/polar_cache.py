@@ -129,9 +129,7 @@ def raster_rows(src, window, checkpoint, *, strips_per_read=1):
             decoded = src.read(1, window=batch, masked=True).filled(np.nan)
         pixels = decoded[row - read_start : row - read_start + height]
         if path:
-            with TemporaryDirectory(
-                dir=path.parent, prefix=".grazetrace-part-"
-            ) as stage:
+            with TemporaryDirectory(dir=path.parent, prefix=".limbward-part-") as stage:
                 pending = Path(stage) / "rows.npy"
                 np.save(pending, pixels, allow_pickle=False)
                 pending.replace(path)
@@ -146,7 +144,7 @@ def write_window(destination, extent, pole, url, *, expected=None):
     ):
         transform = from_origin(extent.left, extent.top, 60, 60)
         with NamedTemporaryFile(
-            dir=directory, prefix=".grazetrace-part-", suffix=".tif", delete=False
+            dir=directory, prefix=".limbward-part-", suffix=".tif", delete=False
         ) as tmp:
             temporary = Path(tmp.name)
         try:
@@ -176,7 +174,7 @@ def write_window(destination, extent, pole, url, *, expected=None):
                 )
                 options["GDAL_HTTP_HEADERS"] = condition
                 key = sha256(repr((url, revision, tuple(extent))).encode()).hexdigest()
-                checkpoint = directory / (".grazetrace-part-" + key)
+                checkpoint = directory / (".limbward-part-" + key)
             with rasterio.Env(**options), rasterio.open(source) as src:
                 if not native_grid(src, pole):
                     raise ValueError(

@@ -6,8 +6,8 @@ from pathlib import Path
 
 from astropy.time import Time
 
-from grazetrace.survey import write_calendar
-from grazetrace.templating import render_page
+from limbward.survey import write_calendar
+from limbward.templating import render_page
 
 
 def build(directory):

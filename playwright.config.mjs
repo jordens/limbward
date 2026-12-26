@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 
 const baseURL = "http://127.0.0.1:18765";
-const storage = process.env.GRAZETRACE_DOWNLOAD_ONLY
+const storage = process.env.LIMBWARD_DOWNLOAD_ONLY
   ? "--download-only"
   : "--project-dir test-results/projects";
 
@@ -15,7 +15,7 @@ export default defineConfig({
       HOME: resolve("test-results/home"),
       USERPROFILE: resolve("test-results/home"),
     },
-    command: `python -m grazetrace.workbench events/berlin.json ${storage} --port 18765`,
+    command: `python -m limbward.workbench events/berlin.json ${storage} --port 18765`,
     url: baseURL,
   },
   use: {

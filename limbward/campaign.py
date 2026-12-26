@@ -17,7 +17,7 @@ def event_definition(document):
         document = inputs.get("event") if isinstance(inputs, dict) else None
     if isinstance(document, dict):
         return document
-    raise ValueError("Choose a Grazetrace event, project or prediction JSON.")
+    raise ValueError("Choose a Limbward event, project or prediction JSON.")
 
 
 def editable_project(document):

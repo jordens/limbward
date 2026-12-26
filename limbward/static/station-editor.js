@@ -172,7 +172,7 @@ function displayView(result) {
   views.set(result.active, result);
   if (views.size > 8) views.delete(views.keys().next().value);
   title.textContent = result.title;
-  document.title = result.title + " · Grazetrace";
+  document.title = result.title + " · Limbward";
   note.textContent = result.note;
   navigation.innerHTML = result.navigation;
   report.innerHTML = result.figure;
@@ -204,7 +204,7 @@ async function downloadFieldSheet(site) {
     });
     if (!response.ok) throw new Error(await response.text());
     download(await response.blob(), "field-sheet.html", site);
-    editStatus.textContent = response.headers.get("X-Grazetrace-Offline-Roads")
+    editStatus.textContent = response.headers.get("X-Limbward-Offline-Roads")
       ? "Field sheet downloaded without offline roads."
       : "Field sheet ready.";
   } catch (error) {

@@ -1,6 +1,6 @@
 """Compare a generated calendar with published Occult/RASC annual path rows.
 
-Run with the installed Grazetrace environment:
+Run with the installed Limbward environment:
 python benchmarks/survey.py calendar.html nam26grz.txt
 """
 
@@ -14,9 +14,9 @@ from pathlib import Path
 import erfa
 import numpy as np
 
-from grazetrace.fetch import default_data_directory, fetch
-from grazetrace.occult import annual_paths
-from grazetrace.survey import MAP_ROW_SCALE
+from limbward.fetch import default_data_directory, fetch
+from limbward.occult import annual_paths
+from limbward.survey import MAP_ROW_SCALE
 
 REFERENCE = {
     "https://occultations.org/publications/rasc/2026/nam26grz.txt": "6da3952c36f50e5cb7af5cb9e2db2d68d91d8982d4708c2c4467b423e64c9c7b"

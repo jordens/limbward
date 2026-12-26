@@ -11,12 +11,12 @@ from astropy.utils import iers
 from matplotlib.markers import TICKUP
 from scipy.integrate import quad
 
-from grazetrace.astrometry import cut_errors
-from grazetrace.campaign import editable_project, issued_project
-from grazetrace.comparison import comparison_axes
-from grazetrace.fetch import KERNELS, default_data_directory
-from grazetrace.figures import report_figure
-from grazetrace.geometry import (
+from limbward.astrometry import cut_errors
+from limbward.campaign import editable_project, issued_project
+from limbward.comparison import comparison_axes
+from limbward.fetch import KERNELS, default_data_directory
+from limbward.figures import report_figure
+from limbward.geometry import (
     atmospheric_offset,
     bright_limb_gap,
     location,
@@ -25,23 +25,23 @@ from grazetrace.geometry import (
     shadow_track,
     unit,
 )
-from grazetrace.observations import observed_profiles
-from grazetrace.predict import (
+from limbward.observations import observed_profiles
+from limbward.predict import (
     earth_orientation,
     nearest_utc_minute,
     orientation_scales,
     predict,
 )
-from grazetrace.profile import draw_terrain_profile, focus_contacts, profile_figure
-from grazetrace.report_notes import astrometry_notes
-from grazetrace.session import PlanningSession
-from grazetrace.station_tracks import (
+from limbward.profile import draw_terrain_profile, focus_contacts, profile_figure
+from limbward.report_notes import astrometry_notes
+from limbward.session import PlanningSession
+from limbward.station_tracks import (
     contact_edge_difference_m,
     count_guide_reference,
     draw_station_limb,
     matched_angle_clock,
 )
-from grazetrace.terrain import load_terrain
+from limbward.terrain import load_terrain
 
 DATA = default_data_directory()
 
@@ -273,7 +273,7 @@ class BrightLimb(unittest.TestCase):
 
 @unittest.skipUnless(
     all((DATA / f).exists() for f in [*KERNELS, "ldem_16.lbl", "ldem_16.img"]),
-    "integration test requires grazetrace.fetch",
+    "integration test requires limbward.fetch",
 )
 class StationWindows(unittest.TestCase):
     def test_cut_covariance_matches_perturbed_stellar_rays(self):
@@ -397,7 +397,7 @@ class StationWindows(unittest.TestCase):
         )
         with PlanningSession(DATA) as session:
             with patch(
-                "grazetrace.predict.placement_profile", side_effect=AssertionError
+                "limbward.predict.placement_profile", side_effect=AssertionError
             ):
                 compact = session.predict(None, batch_input, project_only=True)
             editor = session.predict(None, batch_input, defer_terrain_map=True)
@@ -415,7 +415,7 @@ class StationWindows(unittest.TestCase):
             self.assertEqual(provenance["lunar_frame"], "MOON_ME_DE440_ME421")
             selected = dict(saved, active_station=saved["stations"][-1]["name"])
             with patch(
-                "grazetrace.station_prediction.ContactScan.measurements",
+                "limbward.station_prediction.ContactScan.measurements",
                 side_effect=AssertionError,
             ):
                 detail_view = session.station_view(selected)

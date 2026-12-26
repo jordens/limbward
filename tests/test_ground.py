@@ -9,7 +9,7 @@ import rasterio
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
-from grazetrace.ground import (
+from limbward.ground import (
     GLO90_NOTICE,
     HeightUnavailable,
     estimate_station_height,
@@ -18,7 +18,7 @@ from grazetrace.ground import (
     instrument_offset,
     resolve_stations,
 )
-from grazetrace.report_notes import elevation_credits
+from limbward.report_notes import elevation_credits
 
 
 class StationHeight(unittest.TestCase):
@@ -29,11 +29,11 @@ class StationHeight(unittest.TestCase):
         site = {"longitude": 13.34, "latitude": 52.26}
         with (
             TemporaryDirectory() as directory,
-            patch("grazetrace.ground.urlopen", return_value=BytesIO(response)) as point,
-            patch("grazetrace.ground.fetch") as download,
-            patch("grazetrace.ground.rasterio.open"),
-            patch("grazetrace.ground.geoid_undulation", return_value=40.276),
-            patch("grazetrace.ground.global_surface") as global_lookup,
+            patch("limbward.ground.urlopen", return_value=BytesIO(response)) as point,
+            patch("limbward.ground.fetch") as download,
+            patch("limbward.ground.rasterio.open"),
+            patch("limbward.ground.geoid_undulation", return_value=40.276),
+            patch("limbward.ground.global_surface") as global_lookup,
         ):
             placed = instrument_height(site, [], 0, 1, Path(directory))
             self.assertAlmostEqual(placed["height"], 84.506)
@@ -126,7 +126,7 @@ class StationHeight(unittest.TestCase):
             self.assertEqual(sum(GLO90_NOTICE in credit for credit in credits), 1)
 
             # A local geoid alone suffices when the surface comes from a point query.
-            with patch("grazetrace.ground.urlopen") as point:
+            with patch("limbward.ground.urlopen") as point:
                 point.return_value = BytesIO(b'{"elevation":[80]}')
                 (directory / tile).rename(directory / "saved.tif")
                 queried = estimate_station_height(site, [], directory, 1.5)
@@ -138,11 +138,11 @@ class StationHeight(unittest.TestCase):
             open_raster = rasterio.open
             with (
                 patch(
-                    "grazetrace.ground.urlopen",
+                    "limbward.ground.urlopen",
                     return_value=BytesIO(b'{"elevation":[null]}'),
                 ),
                 patch(
-                    "grazetrace.ground.rasterio.open",
+                    "limbward.ground.rasterio.open",
                     side_effect=lambda path: open_raster(
                         directory / "saved.tif"
                         if str(path).startswith("https://copernicus-")
@@ -157,9 +157,9 @@ class StationHeight(unittest.TestCase):
 
             # With networking disabled, moving a pin requires actual coverage.
             with (
-                patch.dict("os.environ", GRAZETRACE_ELEVATION="offline"),
+                patch.dict("os.environ", LIMBWARD_ELEVATION="offline"),
                 patch(
-                    "grazetrace.ground.urlopen",
+                    "limbward.ground.urlopen",
                     side_effect=AssertionError("network lookup"),
                 ),
             ):

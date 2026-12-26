@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PyInstaller.__main__ import run
 
-from grazetrace.identity import revision
+from limbward.identity import revision
 
 root = Path(__file__).resolve().parents[1]
 build = root / "build"
@@ -15,15 +15,15 @@ run(
     [
         "--noconfirm",
         "--onedir",
-        "--name=Grazetrace",
+        "--name=Limbward",
         f"--distpath={build / 'desktop'}",
         f"--specpath={build / 'freeze'}",
         f"--workpath={build / 'freeze'}",
-        "--collect-data=grazetrace",
-        f"--add-data={stamp}:grazetrace",
+        "--collect-data=limbward",
+        f"--add-data={stamp}:limbward",
         "--collect-all=rasterio",
         "--hidden-import=matplotlib.backends.backend_svg",
-        "--recursive-copy-metadata=grazetrace",
+        "--recursive-copy-metadata=limbward",
         f"--add-data={root / 'events/berlin.project.json'}:events",
         f"--add-data={root / 'NOTICE.md'}:.",
         f"--add-data={root / 'LICENSE'}:.",

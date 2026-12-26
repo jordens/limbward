@@ -6,7 +6,7 @@ import numpy as np
 from astropy import units as u
 from astropy.time import Time
 
-from grazetrace.reduction import match_contacts
+from limbward.reduction import match_contacts
 
 
 def edit_pairs(times, kinds, predicted, phases, scale, forbidden=None):

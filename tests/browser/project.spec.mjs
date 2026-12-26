@@ -60,7 +60,7 @@ test("target and ISO UTC open Scout without coordinates", async ({ page }) => {
 test("download-only workbenches return the project to its owner", async ({
   page,
 }) => {
-  test.skip(!process.env.GRAZETRACE_DOWNLOAD_ONLY);
+  test.skip(!process.env.LIMBWARD_DOWNLOAD_ONLY);
   await page.goto("/berlin?scout");
   await page.getByLabel("Stations", { exact: true }).fill("2");
   const dirty = page.getByText("Unsaved changes", { exact: true });
@@ -181,7 +181,7 @@ test("a stale scout recovers the array size after the latest edit", async ({
   context,
   baseURL,
 }) => {
-  test.skip(Boolean(process.env.GRAZETRACE_DOWNLOAD_ONLY));
+  test.skip(Boolean(process.env.LIMBWARD_DOWNLOAD_ONLY));
   const event = JSON.parse(await readFile("events/berlin.json", "utf8"));
   const saved = await page.request.post("/save-project", {
     headers: { Origin: baseURL },
@@ -398,7 +398,7 @@ test("station revisits reuse the report until the array changes", async ({
     buffer: Buffer.from("{}"),
   });
   await expect(page.getByRole("alert")).toContainText(
-    "Missing Grazetrace project fields",
+    "Missing Limbward project fields",
   );
   await picker.setInputFiles({
     name: "array.project.json",

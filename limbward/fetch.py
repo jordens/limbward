@@ -58,7 +58,7 @@ def verify_astronomy(event, checksums):
         name = url.rsplit("/", 1)[1]
         if name in KERNELS and checksums.get(name) != expected:
             raise ValueError(
-                f"{name} differs from the reference kernel. Restore it with python -m grazetrace.fetch."
+                f"{name} differs from the reference kernel. Restore it with python -m limbward.fetch."
             )
     if "astronomy_sha256" in event:
         if not isinstance(saved, dict):
@@ -80,16 +80,22 @@ def verify_astronomy(event, checksums):
 
 def default_data_directory():
     """Use the configured cache, then a populated checkout, then the user cache."""
-    directory = os.getenv("GRAZETRACE_DATA") or os.getenv("MOONCULT_DATA")
+    directory = (
+        os.getenv("LIMBWARD_DATA")
+        or os.getenv("GRAZETRACE_DATA")
+        or os.getenv("MOONCULT_DATA")
+    )
     if directory:
         return Path(directory).expanduser()
     local = Path("data")
     if any((local / url.rsplit("/", 1)[1]).is_file() for url in FILES):
         return local
-    cache = Path(get_cache_dir("grazetrace"))
-    previous = cache.with_name("mooncult")
-    if previous.is_dir() and not any(cache.iterdir()):
-        return previous
+    cache = Path(get_cache_dir("limbward"))
+    if not any(cache.iterdir()):
+        for name in ("grazetrace", "mooncult"):
+            previous = cache.with_name(name)
+            if previous.is_dir() and any(previous.iterdir()):
+                return previous
     return cache
 
 
@@ -107,7 +113,7 @@ def fetch(directory, names=None, *, files=FILES):
         if target.exists() and digest(target) == expected:
             continue
         print(f"Downloading {target.name}", flush=True)
-        with TemporaryDirectory(dir=directory, prefix=".grazetrace-part-") as staging:
+        with TemporaryDirectory(dir=directory, prefix=".limbward-part-") as staging:
             temporary = Path(staging) / target.name
             sources = [url]
             if url in (LOLA + "ldem_16.img", LOLA + "ldem_16.lbl"):

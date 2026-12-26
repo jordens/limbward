@@ -9,8 +9,8 @@ from setuptools.command.sdist import sdist
 
 
 def stamp(directory):
-    revision = run_path("grazetrace/identity.py")["revision"]()
-    path = Path(directory, "grazetrace", "_revision.txt")
+    revision = run_path("limbward/identity.py")["revision"]()
+    path = Path(directory, "limbward", "_revision.txt")
     # An sdist release tree can hard-link its files to the checkout.
     path.unlink(missing_ok=True)
     path.write_text(revision + "\n", encoding="utf-8")

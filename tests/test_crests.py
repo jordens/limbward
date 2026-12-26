@@ -5,11 +5,11 @@ from unittest.mock import patch
 
 import numpy as np
 
-from grazetrace.crests import interior_crests, projected_crests
-from grazetrace.figures import report_figure
-from grazetrace.geometry import unit
-from grazetrace.lighting import front_surface_angles, sunlight
-from grazetrace.profile import draw_sunlight
+from limbward.crests import interior_crests, projected_crests
+from limbward.figures import report_figure
+from limbward.geometry import unit
+from limbward.lighting import front_surface_angles, sunlight
+from limbward.profile import draw_sunlight
 
 
 class ProjectedCrests(unittest.TestCase):
@@ -29,8 +29,8 @@ class ProjectedCrests(unittest.TestCase):
         sun = 1e8 * np.tile([np.cos(angle), np.sin(angle), 0], (3, 1))
         times = np.arange(3.0)
         with (
-            patch("grazetrace.crests.depth_meridians", return_value=(radial, ray)),
-            patch("grazetrace.crests.spice.spkpos", return_value=(sun, None)),
+            patch("limbward.crests.depth_meridians", return_value=(radial, ray)),
+            patch("limbward.crests.spice.spkpos", return_value=(sun, None)),
         ):
             field = projected_crests(Sphere(), times, radial, ray, times, np.zeros(3))
         face = field["face_sunlight"]

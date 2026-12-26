@@ -5,10 +5,10 @@ import { pathToFileURL } from "node:url";
 
 test.beforeEach(async ({ page }) => {
   test.skip(
-    !process.env.GRAZETRACE_FIELD_SHEET,
-    "Set GRAZETRACE_FIELD_SHEET to an exported station sheet",
+    !process.env.LIMBWARD_FIELD_SHEET,
+    "Set LIMBWARD_FIELD_SHEET to an exported station sheet",
   );
-  const file = resolve(process.env.GRAZETRACE_FIELD_SHEET);
+  const file = resolve(process.env.LIMBWARD_FIELD_SHEET);
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(file).href);
 });

@@ -10,8 +10,8 @@ function writeCalendar(file, neighbour = false) {
     `
 import sys
 from pathlib import Path
-from grazetrace.templating import render_page
-from grazetrace.survey import MAP_ROW_SCALE, encode_map_rows
+from limbward.templating import render_page
+from limbward.survey import MAP_ROW_SCALE, encode_map_rows
 star = {"identifiers":["XZ 1"], "source":"XZ80Q 1", "magnitude":4}
 survey = {"title":"Test calendar", "start":"2027-01-01", "end":"2027-03-01", "bbox":[0,0,2,2],
           "faintest":8, "eop_end":"2027-12-01", "catalogue_sha256":"test", "row_scale":MAP_ROW_SCALE.tolist(), "stars":{"1":star}}

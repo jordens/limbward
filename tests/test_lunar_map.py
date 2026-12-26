@@ -2,8 +2,8 @@ import unittest
 
 import numpy as np
 
-from grazetrace.lunar_map import surface_crossings
-from grazetrace.profile import depth_colormap
+from limbward.lunar_map import surface_crossings
+from limbward.profile import depth_colormap
 
 
 class LunarMap(unittest.TestCase):

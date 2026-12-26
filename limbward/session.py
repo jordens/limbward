@@ -151,8 +151,8 @@ class PlanningSession:
             or issued["epoch"] != anchor
             # Committing a project changes git describe even when the executable
             # or Python source digest and every numerical dependency still match.
-            or dict(provenance["software"], grazetrace_revision=None)
-            != dict(prediction_software(), grazetrace_revision=None)
+            or dict(provenance["software"], limbward_revision=None)
+            != dict(prediction_software(), limbward_revision=None)
             or provenance["replay_sha256"]
             != replay_fingerprint(event, event["stations"], anchor, issued["ray_model"])
         ):

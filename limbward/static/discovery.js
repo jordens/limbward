@@ -6,7 +6,7 @@
 function discoveryView(map, bounds, { key, filters, edition, reset }) {
   const controls = filters.map((id) => document.getElementById(id));
   const defaults = controls.map((control) => control.value);
-  const storageKey = "grazetrace:view:" + key;
+  const storageKey = "limbward:view:" + key;
   const fragment = new URLSearchParams(location.hash.slice(1));
   const linked = edition && fragment.has("view");
   let state = linked ? fragment : new URLSearchParams();
