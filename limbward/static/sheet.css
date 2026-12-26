@@ -70,6 +70,44 @@ figure {
   color: light-dark(#812455, #f6a4d3);
   font-weight: bold;
 }
+#station-contacts {
+  max-width: 32rem;
+  margin-top: 0.4rem;
+}
+header:has(+ #station-contacts) h1 {
+  font-size: 1.3rem;
+  text-wrap: balance;
+}
+#station-contacts caption {
+  font-size: 1rem;
+}
+#station-contacts table {
+  width: 100%;
+  margin-bottom: 0.3rem;
+}
+#station-contacts th,
+#station-contacts td {
+  padding: 0.45rem 0.15rem;
+  border-bottom: 1px solid light-dark(#bec9c5, #464e4e);
+}
+#station-contacts th {
+  font-size: 0.875em;
+  font-weight: normal;
+}
+#station-contacts td:first-child {
+  text-align: left;
+}
+#station-contacts tr:has([aria-pressed="true"]) {
+  background: light-dark(#f9ebe4, #432e26);
+}
+#station-contacts tr:has(button) {
+  cursor: pointer;
+}
+@media screen and (max-width: 22rem) {
+  #station-contacts table {
+    font-size: 0.875rem;
+  }
+}
 table {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;

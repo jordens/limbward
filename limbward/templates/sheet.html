@@ -9,18 +9,19 @@
   <script type="text/plain" id="font-license">{{ notices | safe }}</script>
   <header>
     {% if editable %}<a href="/">Events</a>{% endif %}
-    <h1>{{ title }}</h1>
-    {% if standalone and map_data and map_data.event %}
-      <div id="project-actions" class="controls screen-only">
-        <button type="button" id="save-plan">{{ save_label }}</button>
-      </div>
-    {% endif %}
+    <h1>{% if view.station_contacts %}Station {{ view.active }} · {{ view.title }}{% else %}{{ title }}{% endif %}</h1>
     <p>{{ view.note }}</p>
-    <small id="prediction-credit">{{ view.credit }}</small>
+    {% if not view.station_contacts %}<small id="prediction-credit">{{ view.credit }}</small>{% endif %}
     <nav id="sections" aria-label="Report sections">
       {{ view.navigation | safe }}
     </nav>
   </header>
+  {{ view.station_contacts | safe }}
+  {% if view.secondary %}
+    <nav class="screen-only" aria-label="Further details">
+      {% with sections = view.secondary %}{% include "navigation.html" %}{% endwith %}
+    </nav>
+  {% endif %}
   {% if map_data %}
     {% include "station-map.html" %}
   {% elif chart %}
@@ -29,6 +30,12 @@
   <main id="report">
     {{ view.figure | safe }}
   </main>
+  {% if view.station_contacts %}<small id="prediction-credit">{{ view.credit }}</small>{% endif %}
+  {% if standalone and map_data and map_data.event %}
+    <div id="project-actions" class="controls screen-only">
+      <button type="button" id="save-plan">{{ save_label }}</button>
+    </div>
+  {% endif %}
 {% endblock %}
 {% block scripts %}
   {% if standalone and map_data and map_data.event %}

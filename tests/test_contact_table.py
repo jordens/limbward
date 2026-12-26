@@ -1,10 +1,21 @@
 import unittest
+from datetime import UTC, datetime
 from xml.etree import ElementTree
 
-from limbward.contact_table import contact_table
+from limbward.contact_table import contact_table, station_contacts
 
 
 class ContactTable(unittest.TestCase):
+    def test_station_clock_rolls_over_without_resetting_plot_seconds(self):
+        epoch = datetime(2026, 12, 31, 23, 58, 59, 750000, tzinfo=UTC)
+        site = {"name": "B", "dark": [[0, 60.25], [61, 62]], "clipped": [True, True]}
+        table = ElementTree.fromstring(station_contacts(site, epoch, None))
+        buttons = table.findall(".//button")
+        self.assertEqual([b.text for b in buttons], ["60.250", "61.000"])
+        self.assertEqual(buttons[0].get("data-utc"), "R 2027-01-01 00:00:00.000 UTC")
+        self.assertEqual(buttons[0].get("data-contact"), "1")
+        self.assertIn("≥ 1.000", "".join(table.itertext()))
+
     def test_contact_times_and_following_duration_round_independently(self):
         site = {"name": "A", "dark": [[1.00049, 2.00051]]}
         table = ElementTree.fromstring(contact_table([site], active_station="A"))

@@ -1,5 +1,6 @@
 """Format predicted contacts and following intervals for the station report."""
 
+from datetime import timedelta
 from math import floor
 
 import numpy as np
@@ -123,6 +124,30 @@ class StationContacts:
         }
 
 
+def interval_notes(rows):
+    intervals = [row["interval"] for row in rows if row["interval"]]
+    if any(interval["shallow"] for interval in intervals):
+        yield "† Peak separation below one Fresnel length. Diffraction can shape the whole interval."
+    if any(interval["sensitive"] for interval in intervals):
+        yield "* The lunar crest-height trial could not follow at least one endpoint of this interval."
+
+
+def station_contacts(site, epoch, fresnel_length_m):
+    """Keep plot offsets for comparison and give the recording clock on selection."""
+    station = StationContacts(site)
+    group = station.group(fresnel_length_m)
+    for row in group["rows"]:
+        instant = epoch + timedelta(seconds=float(station.times[row["index"]]))
+        row["utc"] = display_utc(instant, milliseconds=True)
+    return render_page(
+        "station-contacts.html",
+        group=group,
+        epoch=display_utc(epoch),
+        notes=list(interval_notes(group["rows"])),
+        extrema="penetration_m" in site or "clearance_m" in site,
+    )
+
+
 def contact_table(
     predicted,
     *,
@@ -151,15 +176,7 @@ def contact_table(
             "The peak is the greatest sampled separation in the following interval, positive in darkness and negative in clear sky."
         )
     rows = [row for group in groups for row in group["rows"]]
-    intervals = [row["interval"] for row in rows if row["interval"]]
-    if any(interval["sensitive"] for interval in intervals):
-        notes.append(
-            "* The lunar crest-height trial could not follow at least one endpoint of this interval."
-        )
-    if any(interval["shallow"] for interval in intervals):
-        notes.append(
-            "† Peak separation below one Fresnel length. Diffraction can shape the whole interval."
-        )
+    notes.extend(interval_notes(rows))
     return render_page(
         "contacts.html",
         groups=groups,

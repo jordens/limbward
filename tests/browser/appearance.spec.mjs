@@ -58,7 +58,15 @@ test("the station sheet links contacts offline and prints in light", async ({
   await expect(
     page.locator('#contacts tbody[aria-current="true"]'),
   ).toHaveAttribute("data-station", mapData.active);
-  await page.locator(".contact-time").first().click();
+  const time = page.locator("#station-contacts .contact-time").first();
+  await time.click();
+  await expect(page.locator("#contact-utc")).toHaveText(
+    await time.getAttribute("data-utc"),
+  );
+  await expect(page.locator("#contacts .contact-time").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(page.locator("#lunar-terrain .selected")).toBeVisible();
   await expect(
     page.locator('#prediction [id^="inspect-limb-"].selected'),

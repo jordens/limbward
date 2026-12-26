@@ -489,16 +489,25 @@ def profile_caption(campaign, *, separate_tracks=False):
     return " ".join(notes)
 
 
-def observing_summary(campaign, table_sites, epoch):
+def observing_summary(campaign, table_sites, epoch, *, field=False):
     fraction = epoch.microsecond / 1e6
     site = next(
         (s for s in table_sites if s["name"] == campaign.get("active_station")), None
     )
     if site:
-        note = f"Station {site['name']}"
+        note = "" if field else f"Station {site['name']}"
         if all(key in site for key in ("latitude", "longitude", "height")):
-            note += f" · WGS84 aperture {site['latitude']:.5f}°, {site['longitude']:.5f}°, ellipsoidal height {aperture_height(site['height'])} m"
-        if instant := campaign.get("closest_approach"):
+            coordinates = f"{site['latitude']:.5f}°, {site['longitude']:.5f}°"
+            height = aperture_height(site["height"])
+            if field:
+                note += f"{coordinates}\nWGS84 aperture {height} m"
+                if source := height_source_label(site):
+                    note += f" · {source}"
+            else:
+                note += (
+                    f" · WGS84 aperture {coordinates}, ellipsoidal height {height} m"
+                )
+        if not field and (instant := campaign.get("closest_approach")):
             note += f"\nClosest approach {display_utc(instant)}"
     else:
         note = "Station array"
@@ -509,11 +518,24 @@ def observing_summary(campaign, table_sites, epoch):
         origin = epoch.replace(microsecond=0)
         start, end = (origin + timedelta(seconds=t) for t in (first, last))
         end_format = "%H:%M:%S" if start.date() == end.date() else "%Y-%m-%d %H:%M:%S"
-        note += f" · {'Station' if site else 'Array'} prediction window {start:%Y-%m-%d %H:%M:%S}–{end.strftime(end_format)} UTC"
+        if field:
+            note += f"\nPrediction window {start:%Y-%m-%d}\n"
+        else:
+            note += f" · {'Station' if site else 'Array'} prediction window {start:%Y-%m-%d} "
+        note += f"{start:%H:%M:%S}–{end.strftime(end_format)} UTC"
     if "circumstances" in campaign:
         c = campaign["circumstances"]
         if "altitude_deg" in c and "azimuth_deg" in c:
             note += f"\nStar at closest approach · airless altitude {c['altitude_deg']:.2f}°, azimuth {c['azimuth_deg']:.2f}°"
+    if not field:
+        note += observing_details(campaign)
+    return note
+
+
+def observing_details(campaign):
+    note = ""
+    if "circumstances" in campaign:
+        c = campaign["circumstances"]
         if "sun_altitude_deg" in c:
             note += f" · Sun altitude {c['sun_altitude_deg']:+.0f}°"
         if cusp := c.get("solar_cusp_angle"):

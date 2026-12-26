@@ -11,7 +11,7 @@ from matplotlib import get_data_path
 
 from .campaign import issued_project
 from .comparison import comparison_figure
-from .contact_table import contact_table
+from .contact_table import contact_table, station_contacts
 from .figures import station_labels, stations_outermost_first
 from .geometry import fresnel_length, ground_point, local_enu, location, unit
 from .ground import instrument_offset
@@ -23,12 +23,13 @@ from .report_notes import (
     elevation_credits,
     height_source_label,
     model_sources,
+    observing_details,
     observing_summary,
     profile_caption,
 )
 from .roads import read_road_features, road_metadata
 from .station_tracks import count_guide_reference
-from .templating import render_page, target_heading
+from .templating import display_utc, render_page, target_heading
 from .transect import interesting_span
 
 
@@ -168,16 +169,25 @@ def prediction_view(campaign, *, editable=False):
     epoch = datetime.fromisoformat(campaign["epoch"]).astimezone(UTC)
     predicted = [site for site in sites if "dark" in site]
     light_time = campaign.get("circumstances", {}).get("light_time_s")
+    fresnel = fresnel_length(light_time) if light_time else None
     contacts = contact_table(
         predicted,
         tracks=campaign.get("station_limb_tracks"),
         epoch=campaign["epoch"],
         labels=labels,
         active_station=active_station_name if "relief" in campaign else None,
-        fresnel_length_m=fresnel_length(light_time) if light_time else None,
+        fresnel_length_m=fresnel,
     )
+    assigned = next((s for s in predicted if s["name"] == active_station_name), None)
+    field = not editable and assigned is not None
+    details = ""
+    if field:
+        if instant := campaign.get("closest_approach"):
+            details = f"Closest approach {display_utc(instant)}"
+        details += observing_details(campaign)
+    secondary = []
     if predicted:
-        navigation.append(("contacts", "Contact times"))
+        secondary.append(("contacts", "Array contacts" if field else "Contact times"))
     terrain_map = None
     deferred_map = (
         editable and "lunar_map_epoch" in campaign and "lunar_map_png" not in campaign
@@ -191,12 +201,12 @@ def prediction_view(campaign, *, editable=False):
         )
         terrain_map = render_terrain_map(campaign, clock)
     if terrain_map or deferred_map:
-        navigation.append(("lunar-terrain", "Lunar terrain"))
+        secondary.append(("lunar-terrain", "Lunar terrain"))
     comparison = None
     if profiles := campaign.get("observed_profiles"):
-        navigation.append(("comparison", "Observed limb"))
+        secondary.append(("comparison", "Observed limb"))
         comparison = inline_svg(comparison_figure(profiles, standalone=False))
-    navigation.append(("inputs", "Prediction details"))
+    secondary.append(("inputs", "Prediction details"))
     report_html = render_page(
         "report.html",
         count_reference=count_reference,
@@ -207,6 +217,7 @@ def prediction_view(campaign, *, editable=False):
         limb_key=limb_key(panels["limb"]) if "limb" in panels else "",
         caption=profile_caption(campaign, separate_tracks="synoptic" in panels),
         contacts=contacts,
+        details=details.strip(" ·"),
         terrain_map=terrain_map,
         deferred_map=deferred_map,
         comparison=comparison,
@@ -215,9 +226,13 @@ def prediction_view(campaign, *, editable=False):
     )
     return {
         "figure": report_html,
+        "secondary": secondary if field else [],
         "guide": guide,
-        "navigation": render_page("navigation.html", sections=navigation),
-        "note": observing_summary(campaign, predicted, epoch),
+        "navigation": render_page(
+            "navigation.html", sections=navigation if field else navigation + secondary
+        ),
+        "note": observing_summary(campaign, predicted, epoch, field=field),
+        "station_contacts": station_contacts(assigned, epoch, fresnel) if field else "",
         "credit": prediction_credit(campaign.get("provenance", {})),
         "title": target_heading(inputs.get("event") or campaign),
         "stations": [

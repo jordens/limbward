@@ -37,6 +37,7 @@
 {% endif %}
 <section id="inputs">
   <h2>Prediction details</h2>
+  {% if details %}<p>{{ details }}</p>{% endif %}
   {% for heading, items in sources if items %}
   <h3>{{ heading }}</h3>
   <dl>

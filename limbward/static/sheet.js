@@ -9,21 +9,29 @@ function highlightTerrainContact() {
   if (readout) readout.textContent = mark?.dataset.label || "";
 }
 
-report.addEventListener("click", (event) => {
+document.addEventListener("click", (event) => {
   const button = event.target.closest("tr")?.querySelector(".contact-time");
   if (!button || button.disabled) return;
   const select = button.getAttribute("aria-pressed") !== "true";
-  report
-    .querySelector('.contact-time[aria-pressed="true"]')
-    ?.setAttribute("aria-pressed", "false");
+  const index = button.dataset.contact;
+  for (const time of document.querySelectorAll(".contact-time")) {
+    time.setAttribute(
+      "aria-pressed",
+      String(select && time.dataset.contact === index),
+    );
+  }
+  const clock = document.getElementById("contact-utc");
+  if (clock) {
+    const selected = document.querySelector('[data-utc][aria-pressed="true"]');
+    clock.value = selected?.dataset.utc || clock.defaultValue;
+  }
   report
     .querySelectorAll('[id^="inspect-"].selected')
     .forEach((mark) => mark.classList.remove("selected"));
   if (select) {
-    button.setAttribute("aria-pressed", "true");
     for (const panel of ["synoptic", "limb", "timeline"])
       document
-        .getElementById("inspect-" + panel + "-" + button.dataset.contact)
+        .getElementById("inspect-" + panel + "-" + index)
         ?.classList.add("selected");
   }
   highlightTerrainContact();

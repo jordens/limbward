@@ -58,13 +58,14 @@ def target_heading(event):
     return " · ".join([*parts, f"{band} {mag:.2f}"])
 
 
-def display_utc(value, *, clock_only=False):
+def display_utc(value, *, clock_only=False, milliseconds=False):
     """UTC for a human-readable time ruler or report, rounded to milliseconds."""
     stamp = datetime.fromisoformat(value) if isinstance(value, str) else value
     stamp = stamp.astimezone(UTC) + timedelta(microseconds=500)
     pattern = "%H:%M:%S" if clock_only else "%Y-%m-%d %H:%M:%S"
     text = stamp.strftime(pattern)
-    if ms := stamp.microsecond // 1000:
+    ms = stamp.microsecond // 1000
+    if milliseconds or ms:
         text += f".{ms:03d}"
     return text + " UTC"
 
