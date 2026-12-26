@@ -1,5 +1,6 @@
 """Terrain clearance and occulted intervals at one site."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
@@ -36,13 +37,46 @@ def skyline_radii(terrain, radial, directions, *, sides=False, depth_m=None):
     return result
 
 
-def clearance(terrain, projected, ray, lunar_epochs, *, sides=False, depth_m=None):
-    """Signed metres outside the silhouette; depth_m receives the winning terrain depths."""
+@dataclass(frozen=True)
+class LimbSamples:
+    """Moon-centred projected radii (m) and body-fixed unit vectors in sample order."""
+
+    ray_radius: np.ndarray
+    skyline_radius: np.ndarray
+    radial: np.ndarray
+    starward: np.ndarray
+
+    @property
+    def clearance(self):
+        """Signed metres outside the silhouette."""
+        return self.ray_radius - self.skyline_radius
+
+    @property
+    def angle(self):
+        """Unwrapped radians east of projected lunar north."""
+        return axis_angle(self.radial, self.starward)
+
+
+def sample_limb(terrain, track, *, sides=False, depth=None):
+    """Evaluate a shadow_track at its supplied epochs, without resampling.
+
+    SPICE positions arrive in km. With sides=True, the skyline columns
+    separate negative and positive starward depths. An optional output array
+    receives the attaining depths (m), with the same shape as the skyline.
+    """
+    projected, ray, lunar_epochs = track
     radial, directions = depth_meridians(projected, ray, lunar_epochs)
     radius = 1000 * np.linalg.norm(projected, axis=1)
-    return (radius[:, None] if sides else radius) - skyline_radii(
-        terrain, radial, directions, sides=sides, depth_m=depth_m
-    )
+    skyline = skyline_radii(terrain, radial, directions, sides=sides, depth_m=depth)
+    if sides:
+        radius = radius[:, None]
+    return LimbSamples(radius, skyline, radial, directions)
+
+
+def clearance(terrain, projected, ray, lunar_epochs, *, sides=False, depth_m=None):
+    """Signed metres outside the silhouette for a projected ray track."""
+    track = projected, ray, lunar_epochs
+    return sample_limb(terrain, track, sides=sides, depth=depth_m).clearance
 
 
 def dark_intervals(time, distance):

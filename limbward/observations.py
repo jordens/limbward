@@ -5,8 +5,7 @@ from astropy import units as u
 from astropy.time import Time
 
 from .geometry import REFERENCE_KM, location, shadow_track
-from .shadow import axis_angle, depth_meridians, skyline_radii
-from .templating import aperture_height
+from .shadow import sample_limb
 
 
 def observed_profile(site, star, terrain, step, pressure_scale, reference_angle=None):
@@ -31,18 +30,15 @@ def observed_profile(site, star, terrain, step, pressure_scale, reference_angle=
     knots = np.concatenate(instants)
     seconds = np.union1d(knots, np.arange(knots.min(), knots.max(), step))
     times = Time(site["epoch"]) + seconds * u.s
-    projected, ray, epochs = shadow_track(
-        location(site), times, star, pressure_scale=pressure_scale
-    )
-    radial, direction = depth_meridians(projected, ray, epochs)
-    angle = np.degrees(axis_angle(radial, direction))
+    track = shadow_track(location(site), times, star, pressure_scale=pressure_scale)
+    limb = sample_limb(terrain, track)
+    angle = np.degrees(limb.angle)
     angle -= 360 * np.floor(angle[0] / 360)
     if reference_angle is not None:
         angle += 360 * round((reference_angle - angle[0]) / 360)
-    ray_height = (np.linalg.norm(projected, axis=1) - REFERENCE_KM) * 1000
-    edge = skyline_radii(terrain, radial, direction) - 1000 * REFERENCE_KM
+    sphere = 1000 * REFERENCE_KM
     reports = []
-    clearance = ray_height - edge
+    clearance = limb.clearance
     for record, contacts, tolerance in samples:
         indices = np.searchsorted(seconds, contacts)
         reports.append(
@@ -68,12 +64,12 @@ def observed_profile(site, star, terrain, step, pressure_scale, reference_angle=
                 time_accuracy_s=record["time_accuracy_s"], clearance_range_m=ranges
             )
     return {
-        "site": f"{site['latitude']:.5f}°, {site['longitude']:.5f}°, {aperture_height(site['height'])} m",
+        "site": {key: site[key] for key in ("latitude", "longitude", "height")},
         "angle_deg": angle.tolist(),
         "epoch": site["epoch"],
         "seconds": seconds.tolist(),
-        "edge_m": edge.tolist(),
-        "ray_m": ray_height.tolist(),
+        "edge_m": (limb.skyline_radius - sphere).tolist(),
+        "ray_m": (limb.ray_radius - sphere).tolist(),
         "records": reports,
     }
 

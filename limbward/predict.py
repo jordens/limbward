@@ -41,17 +41,9 @@ from .lighting import skyline_illumination
 from .map_scan import ground_scan, scan_clock
 from .observations import observed_profiles
 from .provenance import prediction_provenance
-from .shadow import (
-    axis_angle,
-    clearance,
-    depth_meridians,
-)
+from .shadow import axis_angle, depth_meridians, sample_limb
 from .sightline import sightline
-from .station_prediction import (
-    ContactScan,
-    station_contacts,  # noqa: F401 - existing batch-script import
-    station_epoch,
-)
+from .station_prediction import ContactScan, station_epoch
 from .stations import array_sites, station_grid
 from .transect import crossing_bands
 
@@ -199,7 +191,7 @@ def placement_profile(scan, seconds, track, cross_track_scale, reference, centre
     """Project the reference skyline into offsets along the station transect."""
     if reference is None:
         depth = np.empty_like(seconds)
-        relief = -clearance(scan.terrain, *track, depth_m=depth)
+        relief = -sample_limb(scan.terrain, track, depth=depth).clearance
         return seconds, relief, depth, relief / cross_track_scale
 
     coords = geodetic_coordinates(reference)

@@ -26,8 +26,8 @@ from limbward.geometry import location, propagated_star, shadow_track
 from limbward.ground import geoid_undulation
 from limbward.identity import build_label
 from limbward.preparation import scan_terrain, terrain_file, window_meridians
-from limbward.shadow import clearance, depth_meridians
-from limbward.station_prediction import station_contacts
+from limbward.shadow import sample_limb
+from limbward.station_prediction import station_solution
 from limbward.terrain import PolarLola, load_terrain
 
 STARS = {
@@ -138,9 +138,9 @@ def nearest_radii(terrain, points):
     return terrain.offset + terrain.scale * terrain.samples[row, col].astype(float)
 
 
-def interpolation_differences(terrain, geometry):
+def interpolation_differences(terrain, limb):
     """Compare sampled projected maxima at the same recorded UTC and depth angles."""
-    for radial, ray in zip(*depth_meridians(*geometry), strict=True):
+    for radial, ray in zip(limb.radial, limb.starward, strict=True):
         tangent = np.minimum(
             terrain.display_radii(radial[None]), nearest_radii(terrain, radial[None])
         ).item()
@@ -205,7 +205,7 @@ def replay(target, args):
     for site, recording in records:
         half = recording.half
         coords = tuple(site[k] for k in ("longitude", "latitude", "height"))
-        _, dark, _ = station_contacts(
+        timeline = station_solution(
             terrain,
             coords,
             star,
@@ -214,7 +214,7 @@ def replay(target, args):
             int(np.ceil(2 * half / 0.25)),
             args.subdivisions,
         )
-        dark = np.asarray(dark).reshape(-1, 2)
+        dark = np.asarray(timeline.dark).reshape(-1, 2)
         predicted = dark.ravel()
         kinds = np.tile(["D", "R"], len(dark))
         interior = abs(predicted) < half
@@ -222,9 +222,10 @@ def replay(target, args):
         times = recording.times[recording.quality]
         if len(times):
             geometry = shadow_track(location(site), times, np.asarray(star))
-            gaps.extend(clearance(terrain, *geometry))
+            limb = sample_limb(terrain, geometry)
+            gaps.extend(limb.clearance)
             if args.compare_interpolation:
-                differences.extend(interpolation_differences(terrain, geometry))
+                differences.extend(interpolation_differences(terrain, limb))
         span, topology = recording.state_disagreement(dark)
         links, ties = recording.alignments(predicted, kinds, audit=args.audit)
         scores = {label: recording.pair_counts(pairs) for label, pairs in links.items()}

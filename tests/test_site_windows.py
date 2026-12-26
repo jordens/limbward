@@ -388,6 +388,13 @@ class StationWindows(unittest.TestCase):
                 atol=1e-4,
                 rtol=0,
             )
+            # The reduction reports ray minus skyline at the recorded UTCs.
+            np.testing.assert_allclose(
+                profile["records"][0]["ray_minus_skyline_m"],
+                -np.asarray(view["relief"])[samples],
+                atol=1e-4,
+                rtol=0,
+            )
         # A portable project can be recomputed in batch with the same station results.
         original = issued_project(dict(views[0], inputs={"event": event}))
         batch_input = dict(

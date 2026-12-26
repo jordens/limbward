@@ -9,6 +9,7 @@ from matplotlib.lines import Line2D
 from matplotlib.markers import TICKDOWN, TICKUP
 
 from .figures import CUT_WIDTH, SKYLINE_WIDTH, report_figure
+from .templating import aperture_height
 
 
 def comparison_axes(profiles):
@@ -62,11 +63,14 @@ def comparison_figure(profiles, *, standalone=True, pairing_gate=None):
         edge = np.asarray(profile["edge_m"])
         records = profile["records"]
         shared_site = len(records) > 1
+        site = profile["site"] if shared_site else None
+        if isinstance(site, dict):  # Earlier predictions carry a formatted label.
+            site = f"{site['latitude']:.5f}°, {site['longitude']:.5f}°, {aperture_height(site['height'])} m"
         (curve,) = limb.plot(
             x_series,
             edge - base,
             linewidth=SKYLINE_WIDTH,
-            label=profile["site"] if shared_site else None,
+            label=site,
         )
         colour = curve.get_color()
         ray = profile.get("ray_m")

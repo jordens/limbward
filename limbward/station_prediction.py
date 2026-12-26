@@ -23,11 +23,11 @@ from .geometry import (
 )
 from .shadow import (
     axis_angle,
-    clearance,
     contact_radial_rates,
     dark_intervals,
     depth_meridians,
     interval_extrema,
+    sample_limb,
     terrain_timing_scale,
 )
 from .terrain import LolaTerrain, OutsideLunarWindow
@@ -203,12 +203,9 @@ def station_solution(
     site = EarthLocation.from_geodetic(*coords)
     seconds = np.linspace(-half_window, half_window, intervals * subdivisions + 1)
     times = Time(epoch) + seconds * u.s
+    track = shadow_track(site, times, np.asarray(star), pressure_scale=pressure_scale)
     depth = np.empty_like(seconds)
-    distance = clearance(
-        terrain,
-        *shadow_track(site, times, np.asarray(star), pressure_scale=pressure_scale),
-        depth_m=depth,
-    )
+    distance = sample_limb(terrain, track, depth=depth).clearance
     dark = dark_intervals(seconds, distance)
     coarse = np.unique(
         np.r_[np.arange(0, len(distance), max(2, subdivisions)), len(distance) - 1]
@@ -230,28 +227,6 @@ def station_solution(
         seconds,
         sampling,
     )
-
-
-def station_contacts(
-    terrain,
-    coords,
-    star,
-    epoch,
-    half_window,
-    intervals,
-    subdivisions,
-    pressure_scale=1.0,
-):
-    return station_solution(
-        terrain,
-        coords,
-        star,
-        epoch,
-        half_window,
-        intervals,
-        subdivisions,
-        pressure_scale=pressure_scale,
-    )[:3]
 
 
 def terrain_contact_errors(scan, passage):

@@ -28,7 +28,7 @@ from limbward.preparation import scan_terrain, window_meridians
 from limbward.reduction import main as reduce_cli
 from limbward.reduction import match_contacts, reduce_contacts
 from limbward.shadow import clearance, dark_intervals
-from limbward.station_prediction import station_contacts
+from limbward.station_prediction import station_solution
 from limbward.terrain import load_terrain
 
 DATA = default_data_directory()
@@ -102,9 +102,9 @@ class SouthLeigh(unittest.TestCase):
                     terrain = recorded_terrain(event, [site], epoch, 130)
                     coords = tuple(site[k] for k in ("longitude", "latitude", "height"))
                     star = tuple(propagated_star(event["star"], epoch))
-                    _, dark, _ = station_contacts(
+                    dark = station_solution(
                         terrain, coords, star, event["epoch"], 130, 1040, 5
-                    )
+                    ).dark
                     # The 2017 recording ends its timed sequence with a disappearance.
                     # Compare the identified sequence, preserving any interior extras.
                     predicted = np.ravel(dark)
@@ -241,9 +241,9 @@ class PaintRock(unittest.TestCase):
                 coords = tuple(site[k] for k in ("longitude", "latitude", "height"))
                 observed = site["records"][0]["dark"]
                 with self.subTest(coords=coords):
-                    _, intervals, _ = station_contacts(
+                    intervals = station_solution(
                         terrain, coords, star, epoch, 115, 920, 5
-                    )
+                    ).dark
                     np.testing.assert_allclose(intervals, observed, rtol=0, atol=0.5)
                     # Feeding the model's own contact times through the observation
                     # reduction should put the measured points back on the edge.
@@ -286,10 +286,10 @@ class Tunstall(unittest.TestCase):
         ):
             window_centre = "2019-03-26T03:30:27.5"
             terrain = recorded_terrain(event, [site], window_centre, 92.5)
-            distance, dark, _ = station_contacts(
+            timeline = station_solution(
                 terrain, coords, star, window_centre, 92.5, 740, 5
             )
-            seconds = np.linspace(-92.5, 92.5, len(distance))
+            seconds = timeline.seconds
             times = Time(window_centre) + seconds * u.s
             instrument = location(site)
             p, ray, passage = shadow_track(instrument, times, np.asarray(star))
@@ -310,14 +310,14 @@ class Tunstall(unittest.TestCase):
         )
         # Standard air produces a shallow extra D/R near the first observed R.
         # Keep this discrepancy explicit; see benchmarks/tunstall.md.
-        first, dip, last = dark
+        first, dip, last = timeline.dark
         np.testing.assert_allclose(
             np.asarray([first, last]) + offset, video["dark"], rtol=0, atol=2
         )
         self.assertLess(dip[0] - first[1], 0.6)
         self.assertLess(dip[1] - dip[0], 0.1)
         inside = (seconds >= dip[0]) & (seconds <= dip[1])
-        self.assertLess(-distance[inside].min(), 1)
+        self.assertLess(-timeline.clearance_m[inside].min(), 1)
 
 
 if __name__ == "__main__":
