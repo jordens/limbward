@@ -1,4 +1,4 @@
-"""Launch the desktop planner on a serial loopback HTTP server."""
+"""Launch the desktop planner on a local HTTP server."""
 
 import argparse
 import errno
@@ -6,7 +6,11 @@ import socket
 import sys
 import sysconfig
 import webbrowser
+from concurrent.futures import Future
 from pathlib import Path
+from queue import Empty, Queue
+from socketserver import ThreadingMixIn
+from threading import Thread
 from urllib.request import urlopen
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
@@ -17,7 +21,8 @@ from .session import PlanningSession
 from .web import EXAMPLE_PROJECT, create_app
 
 
-class DesktopServer(WSGIServer):
+class DesktopServer(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
     # Winsock's SO_REUSEADDR permits two listeners to bind the same address.
     allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
     allow_reuse_port = False
@@ -27,10 +32,46 @@ class DesktopServer(WSGIServer):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
+    def run(self):
+        """Serve progress concurrently. Keep SPICE, plotting and Tk on the main thread."""
+        app = self.get_app()
+        pending = Queue()
+
+        def dispatch(environ, start_response):
+            if (
+                environ["PATH_INFO"] == "/progress"
+                and environ["REQUEST_METHOD"] == "GET"
+            ):
+                return app(environ, start_response)
+            result = Future()
+            pending.put((environ, start_response, result))
+            return result.result()
+
+        self.set_app(dispatch)
+        listener = Thread(target=self.serve_forever, daemon=True)
+        listener.start()
+        try:
+            while listener.is_alive():
+                try:
+                    environ, respond, result = pending.get(timeout=0.25)
+                except Empty:
+                    continue
+                try:
+                    result.set_result(app(environ, respond))
+                except Exception as error:  # noqa: BLE001 - re-raised on the HTTP thread
+                    result.set_exception(error)
+        finally:
+            self.shutdown()
+            listener.join()
+
 
 class DesktopRequestHandler(WSGIRequestHandler):
-    # A browser may preconnect before sending a request. Release the only worker.
+    # Limit idle browser preconnections.
     timeout = 2
+
+    def log_request(self, code="-", size="-"):
+        if getattr(self, "path", None) != "/progress":
+            super().log_request(code, size)
 
 
 def main(argv=None):
@@ -135,7 +176,7 @@ def main(argv=None):
             if args.open:
                 webbrowser.open(url)
             try:
-                server.serve_forever()
+                server.run()
             except KeyboardInterrupt:
                 pass
 

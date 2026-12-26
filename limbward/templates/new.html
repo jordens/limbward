@@ -6,7 +6,7 @@
 {% block content %}
   <a href="/">Events</a>
   <h1>New project</h1>
-  <form action="/plan" method="post">
+  <form data-progress="Calculating the regional graze limit…" action="/plan" method="post">
     <label>
       Target
       <input id="target"
@@ -23,6 +23,7 @@
     </label>
     <fieldset>
       <legend>Position near the graze (optional)</legend>
+      <small>Leave both coordinates blank to search for a graze within one hour of the entered time.</small>
       <div class="controls">
         <label>
           Latitude (°)
@@ -43,7 +44,7 @@
     </fieldset>
     <input type="hidden" name="plan">
     <p>
-      <button>Scout</button>
+      <button>Scout observing sites</button>
       <button value="save">{{ save_label }}</button>
     </p>
   </form>

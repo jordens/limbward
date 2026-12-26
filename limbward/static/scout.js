@@ -184,10 +184,10 @@ saveButton.onclick = async (e) => {
 form.onsubmit = () => {
   form.elements.plan.value = JSON.stringify(project());
   button.disabled = true;
-  document.querySelector(".progress").textContent =
+  form.dataset.progress =
     terrainModel.value === "global"
-      ? "Preparing the global terrain preview…"
-      : "Preparing station predictions. A first download of local lunar terrain can take several minutes.";
+      ? "Checking the global lunar elevation grid…"
+      : "Checking lunar terrain coverage for the selected stretch…";
 };
 saveButton.disabled = false;
 button.disabled = false;

@@ -5,14 +5,15 @@
     <a href="/">Events</a>
     <h1>Astronomical inputs changed</h1>
     <p>{{ reason }}</p>
-    <p>Recalculate using the installed reference kernels and Earth-orientation tables. Contact times may change.</p>
-    <form action="{{ action }}" method="post">
+    <p>Recalculating with the installed data may change the predicted contact times.</p>
+    <form data-progress="Checking the installed ephemeris and Earth orientation files…" action="{{ action }}" method="post">
       <input type="hidden"
              name="plan"
              value="{{ project | tojson | forceescape }}">
       {% if model %}<input type="hidden" name="model" value="{{ model }}">{% endif %}
       <button name="adopt_astronomy" value="1">Recalculate with installed astronomy</button>
     </form>
+    <output class="progress" aria-live="polite"></output>
   </main>
 {% endblock %}
 {% block scripts %}

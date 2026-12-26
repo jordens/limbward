@@ -14,11 +14,11 @@
       <p>This track uses the catalogue position at epoch {{ event.star.epoch_year }} with zero proper motion.</p>
     {% endif %}
   {% endwith %}
-  <p>Choose a stretch of the graze limit. Along this line the stellar ray grazes the smooth reference Moon. Ticks show local closest approach in UTC.</p>
+  <p>Click the map to choose where to place stations. The line shows the graze limit for a smooth Moon. Times mark closest approach in UTC. Station predictions use the lunar terrain selected below.</p>
   <div id="map" aria-label="Regional graze limit"></div>
   <p id="loc"></p>
   <button type="button" id="select-centre">Select stretch at map centre</button>
-  <form id="plan-stretch" class="controls" action="/plan?selected" method="post">
+  <form id="plan-stretch" data-progress="Checking lunar terrain coverage for the selected stretch…" class="controls" action="/plan?selected" method="post">
     <input type="hidden" name="plan">
     <label>
       Stations
@@ -27,11 +27,11 @@
     <label>
       Lunar terrain
       <select id="model" name="model">
-        <option value="auto">Automatic · 60 m where covered</option>
-        <option value="global"{% if global_terrain %} selected{% endif %}>Global · quick preview</option>
+        <option value="auto">Automatic · 60 m polar terrain where available</option>
+        <option value="global"{% if global_terrain %} selected{% endif %}>Global · coarse terrain preview</option>
       </select>
     </label>
-    <button disabled>Calculate {{ "replacement" if payload.event.stations is defined else "station" }} array</button>
+    <button disabled>{{ "Replace stations and predict contacts" if payload.event.stations is defined else "Place stations and predict contacts" }}</button>
     <button type="button" id="save-project" disabled{% if payload.event.stations is defined %} hidden{% endif %}>{{ save_label }}</button>
     <output aria-live="polite"></output>
   </form>

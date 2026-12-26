@@ -7,6 +7,7 @@ import numpy as np
 from .campaign import station_code
 from .geometry import geodetic_coordinates, ground_point
 from .ground import instrument_height
+from .progress import report, station_height
 from .station_prediction import closest_ray_height
 from .transect import interesting_span
 
@@ -48,26 +49,29 @@ class StationGrid:
 def propose_array(frame, grid, ground, directory=None):
     """Place and name apertures outermost first on the adopted mean-limb transect."""
     event, scan = frame.event, frame.scan
+    report("Finding station positions along the lunar limb profile")
     offsets, placement = grid.offsets(
         frame.mean_profile.offset if grid.automatic else None
     )
     site, axis, _ = frame.placement_axis
     sites = []
-    for offset in offsets:
+    for index, offset in enumerate(offsets, 1):
         point = ground_point(site, axis, offset)
         station = {
             "latitude": point.lat.deg,
             "longitude": point.lon.deg,
         }
-        sites.append(
-            instrument_height(
-                station,
-                ground,
-                event["reference"]["height"],
-                event["instrument_offset_m"],
-                directory,
+        with station_height(index, len(offsets)):
+            sites.append(
+                instrument_height(
+                    station,
+                    ground,
+                    event["reference"]["height"],
+                    event["instrument_offset_m"],
+                    directory,
+                )
             )
-        )
+    report("Ordering stations by closest approach to the lunar limb")
     sites.sort(
         key=lambda s: closest_ray_height(
             geodetic_coordinates(s),

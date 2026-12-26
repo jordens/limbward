@@ -66,9 +66,9 @@
   </div>
   <div id="plan-exports" class="controls screen-only">
     {% if editable %}
-      <form id="rescout" action="/plan?scout" method="post">
+      <form id="rescout" data-progress="Calculating the regional graze limit…" action="/plan?scout" method="post">
         <input type="hidden" name="plan">
-        <button>Scout a new array</button>
+        <button>Choose a different stretch</button>
       </form>
     {% endif %}
     {% if map_data.event %}

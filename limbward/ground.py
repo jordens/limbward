@@ -16,6 +16,7 @@ import rasterio
 from rasterio.windows import Window
 
 from .fetch import DownloadError, fetch
+from .progress import report
 
 GERMAN_POINT = "https://api.hoehendaten.de:14444/v1/point"
 OPEN_METEO = "https://api.open-meteo.com/v1/elevation"
@@ -273,6 +274,7 @@ def global_surface(site, directory, *, mode="point"):
     metadata = {"file": tile_path.name, "url": tile_url}
     surface = None
     if mode == "point" and tile_path in missing:
+        report("Looking up surface elevation with Open-Meteo")
         query = OPEN_METEO + "?" + urlencode({"latitude": lat, "longitude": lon})
         try:
             with urlopen(query, timeout=5) as response:
@@ -288,11 +290,13 @@ def global_surface(site, directory, *, mode="point"):
         GDAL_HTTP_TIMEOUT="15",
     ):
         if surface is None:
+            report(f"Reading surface elevation from {tile_path.name}")
             with rasterio.open(dem_source) as dem:
                 row, col = dem.index(tile_lon, lat)
                 row = int(np.clip(row, 0, dem.height - 1))
                 col = int(np.clip(col, 0, dem.width - 1))
                 surface = dem.read(1, window=Window(col, row, 1, 1), masked=True)[0, 0]
+        report(f"Reading geoid height from {geoid}")
         with rasterio.open(grid_source) as grid:
             undulation = geoid_undulation(grid, lon, lat)
     value = surface + undulation
@@ -341,6 +345,7 @@ def german_ground(lon, lat, directory):
         json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "Accept": "application/json"},
     )
+    report("Looking up ground height in Germany’s DGM1 survey")
     with urlopen(request, timeout=5) as response:
         attributes = json.load(response)["Attributes"]
     if attributes["IsError"] or (attributes["Longitude"], attributes["Latitude"]) != (

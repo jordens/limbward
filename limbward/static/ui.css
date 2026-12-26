@@ -14,6 +14,12 @@ body {
   float: right;
   margin-left: 0.75rem;
 }
+@media (max-width: 32rem) {
+  .appearance {
+    float: none;
+    margin-left: 0;
+  }
+}
 h1 {
   margin: 0.45rem 0;
   font-size: 1.6rem;
@@ -70,14 +76,25 @@ button:enabled:hover,
   position: fixed;
   z-index: 1100;
   inset: auto 1rem 1rem auto;
-  max-width: calc(100vw - 3rem);
+  box-sizing: border-box;
+  max-width: calc(100vw - 2rem);
   pointer-events: none;
 }
 .progress:not(:empty) {
-  padding: 0.3rem 0.65rem;
+  padding: 0.65rem 0.9rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px #0003;
   border-radius: 0.25rem;
   background: #223b33;
   color: white;
+}
+.progress progress {
+  display: block;
+  width: 100%;
+  height: 0.55rem;
+  margin-top: 0.35rem;
+  accent-color: #9ddebc;
 }
 .leaflet-container {
   color-scheme: light;

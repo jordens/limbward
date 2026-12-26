@@ -25,12 +25,13 @@ from flask import (
 from .campaign import editable_project, issued_project, load_campaign
 from .catalogue import dr4_counterparts, gaia_star, lookup_star
 from .contact_table import contact_table
-from .fetch import KERNELS, AstronomyChanged, DownloadError
+from .fetch import AstronomyChanged, DownloadError
 from .figures import station_labels, stations_outermost_first
 from .ground import HeightUnavailable, instrument_offset
 from .identity import generator, prediction_build
 from .occult import annual_paths, read_path
 from .preparation import STRETCH_SECONDS
+from .progress import listener, report
 from .projects import ProjectChanged, is_project, project_stem
 from .report import prediction_view, render_report, render_terrain_map
 from .report_notes import elevation_credits, height_source_label
@@ -62,6 +63,7 @@ class Workbench:
 
     def __init__(self, session, sources, desktop, dialogs, root):
         self.session = session
+        self.progress = None
         self.desktop = desktop
         self.dialogs = dialogs
         self.events = {}
@@ -155,6 +157,8 @@ def create_app(session, sources, desktop, dialogs, root):
     app.extensions["limbward"] = Workbench(session, sources, desktop, dialogs, root)
     app.register_blueprint(routes)
     app.before_request(check_local_request)
+    app.before_request(track_work)
+    app.teardown_request(finish_work)
     app.register_error_handler(400, request_error)
     app.register_error_handler(422, request_error)
     app.register_error_handler(502, request_error)
@@ -179,6 +183,41 @@ def check_local_request():
             abort(403)
         if not 0 < (request.content_length or 0) <= request.max_content_length:
             abort(413)
+
+
+def track_work():
+    # Native saves may send raw JSON with a form content type. Leave that body
+    # for the save handler, which accepts it via get_json(force=True).
+    if request.endpoint in ("planner.progress", "planner.save_project", "static"):
+        return
+    key = request.headers.get("X-Limbward-Progress")
+    if request.method == "GET":
+        key = request.full_path.removesuffix("?")
+    elif not key and request.method == "POST" and not request.is_json:
+        key = request.form.get("progress")
+    if key:
+        bench = workbench()
+
+        def publish(value):
+            bench.progress = key, value
+
+        g.progress_token = listener.set(publish)
+
+
+def finish_work(error):
+    token = g.pop("progress_token", None)
+    if token is not None:
+        listener.reset(token)
+        if not g.get("cancelled"):
+            workbench().progress = None
+
+
+@routes.get("/progress")
+def progress():
+    current = workbench().progress
+    if current and current[0] == request.headers.get("X-Limbward-Progress"):
+        return current[1], {"Cache-Control": "no-store"}
+    return "", 204
 
 
 def request_error(error):
@@ -280,9 +319,6 @@ def home(error=None):
         cache=bench.session.data_directory.resolve() if bench.desktop else None,
         native=bool(bench.dialogs),
         example_project=EXAMPLE_PROJECT.name if bench.show_example else None,
-        missing_kernels=any(
-            not (bench.session.data_directory / k).is_file() for k in KERNELS
-        ),
     )
 
 
@@ -454,6 +490,7 @@ def published_path(content, filename):
 
 def open_native():
     bench = workbench()
+    report("Waiting for a project or event file")
     source_name = bench.dialogs.askopenfilename(
         title="Open event or project",
         initialdir=next(
@@ -466,8 +503,11 @@ def open_native():
         ],
     )
     if not source_name:
+        g.cancelled = True
+        report("")
         return "", 204
     source = Path(source_name)
+    report(f"Reading {source.name}")
     if source.suffix.lower() == ".txt":
         with project_input():
             content = source.read_bytes()
@@ -649,6 +689,7 @@ def prediction_response(campaign):
 
 
 def export_sheet(campaign, directory):
+    report("Checking offline road coverage")
     try:
         roads = station_roads(campaign, directory, download=True)
     except (OSError, ValueError) as error:

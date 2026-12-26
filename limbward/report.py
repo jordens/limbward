@@ -18,6 +18,7 @@ from .ground import instrument_offset
 from .identity import generator, prediction_build
 from .landmarks import station_landmarks
 from .profile import limb_key, profile_figure
+from .progress import report
 from .report_notes import (
     elevation_credits,
     height_source_label,
@@ -151,6 +152,7 @@ def prediction_view(campaign, *, editable=False):
     navigation = []
     guide = None
     count_reference = count_guide_reference(campaign)
+    report("Drawing the lunar limb profile and station timelines")
     plot = profile_figure(campaign, timeline=True, focus=True)
     panels = {axis.get_label(): axis for axis in plot.axes}
     if "transect" in campaign:
@@ -276,6 +278,7 @@ def render_report(
             epoch=campaign["epoch"],
             editable=editable,
         )
+    report("Assembling the station map and observing report")
     return render_page(
         "sheet.html",
         prediction_build=prediction_build(campaign.get("provenance", {})),

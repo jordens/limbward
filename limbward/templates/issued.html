@@ -9,7 +9,7 @@
     <h2>Issued prediction</h2>
     {% set result = project.prediction %}
     {% if source.get("computed_utc") %}<p>Calculated {{ source.computed_utc }}</p>{% endif %}
-    <form method="post" action="/plan" id="issued-array">
+    <form method="post" action="/plan" id="issued-array" data-progress="Checking the saved inputs before recalculating station contacts…">
       <input type="hidden" name="plan" value="{{ project | tojson | forceescape }}">
       <div class="table-scroll">
         <table>
@@ -31,6 +31,7 @@
       <button name="recalculate" value="1">Recalculate and edit stations</button>
       <button type="button" id="download-issued">Download issued project</button>
     </form>
+    <output class="progress" aria-live="polite"></output>
     {{ contacts | safe }}
     {% include "elevation-credits.html" %}
   </main>

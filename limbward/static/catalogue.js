@@ -1,3 +1,4 @@
+/* global fetchWithProgress */
 /* exported lookupStar, targetLookup */
 function targetLookup(name) {
   const link = document.querySelector("#target-lookup");
@@ -8,7 +9,7 @@ function targetLookup(name) {
 }
 
 async function lookupStar(id) {
-  const response = await fetch("/plan?star", {
+  const response = await fetchWithProgress("/plan?star", {
     method: "POST",
     body: new URLSearchParams({ id }),
   });

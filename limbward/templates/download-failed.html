@@ -6,13 +6,14 @@
     <h1>Download interrupted</h1>
     <p>{{ reason }}</p>
     {% if retry_url %}
-      <a href="{{ retry_url }}">Retry download</a>
+      <a data-progress="Retrying the interrupted download…" href="{{ retry_url }}">Retry download</a>
     {% elif event %}
-      <form method="post" action="{{ action }}">
+      <form data-progress="Retrying the interrupted download…" method="post" action="{{ action }}">
         <input type="hidden" name="plan" value="{{ event | tojson | forceescape }}">
         {% if model %}<input type="hidden" name="model" value="{{ model }}">{% endif %}
         <button>Retry download</button>
       </form>
     {% endif %}
+    <output class="progress" aria-live="polite"></output>
   </main>
 {% endblock %}

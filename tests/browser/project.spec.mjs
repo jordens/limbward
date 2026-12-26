@@ -15,7 +15,9 @@ test("Scout shows progress while the event track is pending", async ({
   page,
 }) => {
   await page.goto("/");
-  const scout = page.getByRole("link", { name: "Scout", exact: true }).first();
+  const scout = page
+    .getByRole("link", { name: "Scout observing sites", exact: true })
+    .first();
   // Observe the outgoing page while the incoming document is still pending.
   const feedback = page.locator("output.progress").evaluate(
     (status) =>
@@ -29,13 +31,13 @@ test("Scout shows progress while the event track is pending", async ({
   const opening = scout.click();
   const route = await pending;
   try {
-    await expect(feedback).resolves.toContain("scouting track");
+    await expect(feedback).resolves.toContain("regional graze limit");
   } finally {
     await route.continue();
   }
   await opening;
   await expect(
-    page.getByRole("button", { name: "Calculate station array" }),
+    page.getByRole("button", { name: "Place stations and predict contacts" }),
   ).toBeVisible();
   await page.goBack();
   await expect(page.locator("output.progress")).toBeEmpty();
@@ -48,12 +50,16 @@ test("target and ISO UTC open Scout without coordinates", async ({ page }) => {
     .fill(await page.locator("#known option").first().textContent());
   const utc = page.getByLabel("Approximate graze time");
   await utc.fill("2026-02-30 02:15");
-  await page.getByRole("button", { name: "Scout", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Scout observing sites", exact: true })
+    .click();
   await expect(page.getByRole("status")).toContainText("valid UTC date");
   await utc.fill("2026-12-30 02:15");
-  await page.getByRole("button", { name: "Scout", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Scout observing sites", exact: true })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Calculate station array" }),
+    page.getByRole("button", { name: "Place stations and predict contacts" }),
   ).toBeVisible();
 });
 
@@ -66,7 +72,9 @@ test("download-only workbenches return the project to its owner", async ({
   const dirty = page.getByText("Unsaved changes", { exact: true });
   await expect(dirty).toBeVisible();
   await page.getByLabel("Lunar terrain").selectOption("global");
-  await page.getByRole("button", { name: "Calculate station array" }).click();
+  await page
+    .getByRole("button", { name: "Place stations and predict contacts" })
+    .click();
   await expect(page.locator("#coordinates tr")).toHaveCount(2, {
     timeout: 45_000,
   });
@@ -248,13 +256,27 @@ test("a saved scouting choice reopens and produces a reusable station project", 
     },
     { times: 1 },
   );
-  await page.getByRole("button", { name: "Scout", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Scout observing sites", exact: true })
+    .click();
   await saveAndOpen();
   await expect(page.getByLabel("Stations", { exact: true })).toHaveValue("1");
   await expect(page.getByLabel("Lunar terrain")).toHaveValue("global");
-  await page.getByRole("button", { name: "Calculate station array" }).click();
+  // Observe the actual outgoing page while the server is calculating the array.
+  const stages = new Set();
+  await page.exposeFunction("recordStage", (message) => stages.add(message));
+  await page.locator("output.progress").evaluate((status) => {
+    new MutationObserver(() => {
+      if (status.checkVisibility() && status.textContent)
+        window.recordStage(status.textContent);
+    }).observe(status, { childList: true });
+  });
+  await page
+    .getByRole("button", { name: "Place stations and predict contacts" })
+    .click();
   const stations = page.locator("#sites-table tbody tr");
   await expect(stations).toHaveCount(1, { timeout: 45_000 });
+  expect(stages.size).toBeGreaterThan(1);
   const form = page.locator("#station-edit");
   const aperture = form.getByLabel(/Aperture height/);
   const longitude = form.getByLabel(/Longitude/);
@@ -355,7 +377,7 @@ test("cancel a failed station drag and restore the issued selection", async ({
     await expect(selectedContacts).toHaveAttribute("data-station", "A");
     await expect(selectedPosition).toHaveAttribute("data-station", "A");
     await expect(page.locator(".progress")).toHaveText(
-      "Calculating station A…",
+      "Recalculating contact times for station A…",
     );
     expect(await pinX()).toBeCloseTo(dropped, 0);
     expect(dropped).not.toBe(original);
@@ -661,9 +683,11 @@ test("a prepared prediction can update its astronomy and keep its array and camp
     .getByRole("button", { name: "Show terrain for station North" })
     .click();
   await expect(terrain.getByRole("img")).toBeVisible({ timeout: 45_000 });
-  await page.getByRole("button", { name: "Scout a new array" }).click();
+  await page
+    .getByRole("button", { name: "Choose a different stretch" })
+    .click();
   await expect(
-    page.getByRole("button", { name: "Calculate replacement array" }),
+    page.getByRole("button", { name: "Replace stations and predict contacts" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Save project" })).toHaveCount(
     0,

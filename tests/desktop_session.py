@@ -4,12 +4,15 @@ import json
 from concurrent.futures import Future, ThreadPoolExecutor
 from html.parser import HTMLParser
 from http.server import HTTPServer
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from limbward.fetch import default_data_directory
+from limbward.fetch import astronomy_inputs, default_data_directory
 from limbward.identity import generator
 from limbward.workbench import main
 
@@ -19,6 +22,58 @@ class ProjectPage(HTMLParser):
         fields = dict(attrs)
         if tag == "meta" and fields.get("name") == "desktop-project":
             self.binding = json.loads(fields["content"])
+
+
+def check_download_progress(url, directory):
+    """Stop a synthetic kernel transfer partway through and query the real listener."""
+    waiting, release = Event(), Event()
+
+    class Transfer(BytesIO):
+        def read(self, size=-1):
+            if self.tell():
+                waiting.set()
+                if not release.wait(10):
+                    raise TimeoutError
+                raise OSError("transfer interrupted")
+            return super().read(size)
+
+    def status(key):
+        request = Request(url + "progress", headers={"X-Limbward-Progress": key})
+        with urlopen(request, timeout=5) as response:
+            return response.read()
+
+    transfer = Transfer(bytes(512))
+    transfer.headers = {"Content-Length": "1024"}
+    key = "/berlin.project?scout"
+    with (
+        patch(
+            "limbward.session.astronomy_inputs",
+            side_effect=lambda _: astronomy_inputs(directory),
+        ),
+        patch("limbward.fetch.urlopen", return_value=transfer),
+        ThreadPoolExecutor(max_workers=1) as client,
+    ):
+        opening = client.submit(urlopen, url + key[1:])
+        try:
+            assert waiting.wait(10)
+            assert not status("other")
+            progress = json.loads(status(key))
+            assert "de440s.bsp" in progress["message"]
+            assert (progress["completed"], progress["total"], progress["unit"]) == (
+                512,
+                1024,
+                "bytes",
+            )
+        finally:
+            release.set()
+        try:
+            opening.result(timeout=10)
+        except HTTPError as error:
+            assert error.code == 502
+            error.close()
+        else:
+            raise AssertionError("an interrupted transfer must fail")
+        assert not status(key)
 
 
 def test_session():
@@ -51,6 +106,7 @@ def test_session():
         try:
             url = f"http://127.0.0.1:{server.server_port}/"
             browser.assert_called_once_with(url)
+            check_download_progress(url, Path(home))
 
             def post(route, data):
                 request = Request(

@@ -68,7 +68,11 @@ async function submitPlan(next, query = "") {
   if (form.inert) return;
   editStatus.textContent = "";
   const name = next.active_station;
-  setBusy(name ? `Calculating station ${name}…` : "Calculating array…");
+  if (query === "?height")
+    setBusy(`Looking up ground height at station ${name}…`);
+  else if (next.prediction)
+    setBusy(`Tracing the star’s path at station ${name}…`);
+  else setBusy(`Recalculating contact times for station ${name}…`);
   highlightStation(name);
   try {
     const edited = await updateReport(next, query, supplyHeight);
@@ -101,7 +105,7 @@ function setBusy(message = "") {
   fieldSheet.disabled = lookup.disabled = pendingMove;
 }
 async function downloadFieldSheet(site) {
-  setBusy("Preparing field sheet for station " + site.name + "…");
+  setBusy("Building the field sheet for station " + site.name + "…");
   try {
     const response = await postPlan("?field", currentView.event);
     download(await response.blob(), "field-sheet.html", site);
@@ -120,9 +124,6 @@ document.addEventListener("submit", (event) => {
     event.target.elements.plan.value = JSON.stringify(
       editablePlan(currentView.event),
     );
-  if (event.target.id === "rescout")
-    document.querySelector(".progress").textContent =
-      "Calculating the scouting track…";
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) document.querySelector(".progress").textContent = "";

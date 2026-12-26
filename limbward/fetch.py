@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import os
-import shutil
 from http.client import HTTPException
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,6 +11,8 @@ from urllib.request import urlopen
 
 from astropy.config.paths import get_cache_dir
 from astropy.utils import iers
+
+from .progress import report
 
 NAIF = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/"
 LOLA = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/"
@@ -119,12 +120,18 @@ def fetch(directory, names=None, *, files=FILES):
             if url in (LOLA + "ldem_16.img", LOLA + "ldem_16.lbl"):
                 sources.append(LOLA_MIRROR + target.name.upper())
             for address in sources:
+                label = f"Downloading {target.name} from {address.split('/')[2]}"
+                report(label)
                 try:
                     with (
                         urlopen(address, timeout=90) as source,
                         temporary.open("wb") as output,
                     ):
-                        shutil.copyfileobj(source, output)
+                        size = getattr(source, "headers", {}).get("Content-Length", "")
+                        total = int(size) if size.isdigit() else None
+                        while chunk := source.read(256 * 1024):
+                            output.write(chunk)
+                            report(label, output.tell(), total, "bytes")
                     break
                 except (OSError, HTTPException) as error:
                     if isinstance(error, HTTPError):
@@ -140,6 +147,7 @@ def fetch(directory, names=None, *, files=FILES):
                             f"Could not prepare {target.name} from {address}: {error}"
                         ) from error
                     print(f"{address}: {error}. Trying {sources[-1]}", flush=True)
+            report(f"Verifying {target.name}")
             if digest(temporary) != expected:
                 raise ValueError(f"{target.name}: source digest changed at {address}")
             temporary.replace(target)

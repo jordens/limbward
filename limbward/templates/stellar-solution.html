@@ -4,7 +4,7 @@
   <main>
     <h1>Compare stellar solutions</h1>
     <p>{{ event.title }} · Current solution: {{ event.star.source | default("project astrometry") }}</p>
-    <form action="/plan?stellar" method="post">
+    <form data-progress="Looking up the selected star in Gaia…" action="/plan?stellar" method="post">
       <input type="hidden" name="plan" value="{{ event | tojson | forceescape }}">
       {% if candidates %}
         <fieldset>
@@ -29,5 +29,6 @@
       {% endif %}
       <button>Recalculate as a new project</button>
     </form>
+    <output class="progress" aria-live="polite"></output>
   </main>
 {% endblock %}

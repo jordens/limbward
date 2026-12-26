@@ -1,7 +1,7 @@
 """Compact offline landmarks for the station map."""
 
 import json
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -9,6 +9,7 @@ from shapely import box, make_valid, set_precision
 from shapely.errors import GEOSException
 from shapely.geometry import mapping, shape
 
+from .progress import report
 from .roads import download_vectors, local_bounds, station_bounds
 
 LAYERS = {
@@ -132,6 +133,21 @@ def station_landmarks(stations, directory, *, download):
             return None
 
     with ThreadPoolExecutor(max_workers=len(LAYERS)) as pool:
-        layers = dict(zip(LAYERS, pool.map(layer, LAYERS), strict=True))
+        if download:
+            report(
+                "Preparing offline maps of fields, woodland, water and buildings",
+                0,
+                len(LAYERS),
+                "layers",
+            )
+        pending = {pool.submit(layer, kind): kind for kind in LAYERS}
+        layers = {}
+        for task in as_completed(pending):
+            layers[pending[task]] = task.result()
+            if download:
+                report(
+                    "Preparing offline map layers", len(layers), len(LAYERS), "layers"
+                )
+        layers = {kind: layers[kind] for kind in LAYERS}
     missing = [LAYERS[k] for k, v in layers.items() if v is None and download]
     return {k: v for k, v in layers.items() if v and v["features"]}, missing

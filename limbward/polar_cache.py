@@ -15,6 +15,7 @@ from rasterio.transform import from_origin
 from rasterio.windows import Window, from_bounds
 
 from .fetch import digest
+from .progress import report
 from .terrain import POLAR_SOURCES, PolarLola, adjusted_product
 
 
@@ -155,6 +156,9 @@ def write_window(destination, extent, pole, url, *, expected=None):
                 with rasterio.open(local) as parent:
                     if contains(parent.bounds, extent):
                         source = local
+            action = "Downloading" if source == url else "Reading"
+            label = f"{action} lunar terrain from {product}"
+            report(label)
             revision = remote_revision(url) if source == url else None
             checkpoint = None
             options = {}
@@ -204,6 +208,7 @@ def write_window(destination, extent, pole, url, *, expected=None):
                     source_window = from_bounds(*extent, src.transform).round_offsets()
                     # Bound decoded float32 read-ahead to 64 MiB (one strip minimum).
                     strips = min(4, max(1, (64 << 20) // (out.width * 512 * 4)))
+                    report(label, 0, out.height, "rows")
                     for row, pixels in raster_rows(
                         src,
                         source_window.round_lengths(),
@@ -213,9 +218,11 @@ def write_window(destination, extent, pole, url, *, expected=None):
                         out.write(
                             pixels, 1, window=Window(0, row, out.width, len(pixels))
                         )
+                        report(label, row + len(pixels), out.height, "rows")
                     out.update_tags(SOURCE=url)
                     if revision:
                         out.update_tags(ETAG=etag, LAST_MODIFIED=modified)
+            report(f"Checking the lunar terrain crop {destination.name}")
             if revision and remote_revision(url) != revision:
                 raise ValueError(
                     f"{product} changed during download. Retry to use the new revision."

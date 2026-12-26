@@ -30,6 +30,7 @@ from .geometry import (
 from .lighting import skyline_illumination
 from .map_scan import ground_scan
 from .observations import observed_profiles
+from .progress import report
 from .provenance import prediction_provenance
 from .shadow import axis_angle, depth_meridians
 from .sightline import sightline
@@ -121,6 +122,8 @@ def campaign_axes(origin, origin_time, star, basis):
 
 def render_station_map(frame, station):
     from .lunar_map import lunar_map, project_limb
+
+    report("Drawing the lunar terrain and contact positions")
 
     return lunar_map(
         frame.scan.terrain, project_limb(station.passage, frame.basis, station.shift)
@@ -238,8 +241,10 @@ def predict(
     height_errors = bool(error_hash and not warning)
     stations = {}
     records = []
-    for aperture in sites:
+    for index, aperture in enumerate(sites):
         name = aperture["name"]
+        task = "Tracing the star’s path" if issued else "Calculating contact times"
+        report(f"{task} at station {name}", index, len(sites), "stations")
         station = stations[name] = frame.at_station(
             aperture, stellar=issued is None or name == active
         )
@@ -277,6 +282,7 @@ def predict(
 
     if project_only:
         return product
+    report("Projecting the lunar limb onto the ground")
     product.update(array_profile(frame, stations, active, placement))
     if active is not None and not defer_terrain_map:
         product.update(render_station_map(frame, stations[active]))
@@ -313,6 +319,7 @@ def ground_projection(array, stations, transect, profile, selected):
             )
         ).tolist(),
     }
+    report("Mapping the lunar skyline onto the observing area")
     vertices = ground_scan(array, stations, transect, profile, shift)
     if vertices:
         result["map_scan"] = {
@@ -365,6 +372,7 @@ def array_profile(array, stations, active, placement):
     cut["axis_angle_track"] = np.column_stack((seconds + shift, angle)).tolist()
     cut["height_arcsec_per_km"] = 3600 * np.degrees(1 / np.interp(0, seconds, plane_km))
     cut["profile_reference_distance_km"] = PROFILE_REFERENCE_DISTANCE_KM
+    report("Calculating sunlight along the lunar skyline")
     circumstances["skyline_sun_range_deg"], cut["skyline_sunlight"] = (
         skyline_illumination(
             terrain,
@@ -381,6 +389,7 @@ def array_profile(array, stations, active, placement):
             event["sampling"]["step"],
             pressure_scale=pressure_scale,
         )
+    report("Locating mountain peaks along the lunar limb")
     cut["crests"] = projected_crests(
         terrain,
         seconds + shift,
@@ -391,6 +400,7 @@ def array_profile(array, stations, active, placement):
     if selected:
         cut["lunar_map_epoch"] = anchor.utc.isot + "Z"
         if len(stations) > 1:
+            report("Aligning station tracks on the lunar limb")
             cut.update(synoptic_tracks(stations, active, angle.mean()))
     return {
         "title": event["title"],
@@ -411,6 +421,7 @@ def array_profile(array, stations, active, placement):
 
 
 def event_corridor(event, terrain, sampling):
+    report("Tracing the observing corridor across the map")
     pressure_scale = pressure_ratio(event)
     epoch = Time(event["epoch"])
     star = propagated_star(event["star"], epoch)

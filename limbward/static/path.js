@@ -277,7 +277,7 @@ document.querySelector("form").onsubmit = async (e) => {
   }
   form.inert = true;
   try {
-    statusOutput.textContent = "Reading catalogue solution…";
+    statusOutput.textContent = `Looking up ${target} in the star catalogue…`;
     const star =
       catalogue.value === "lookup"
         ? await lookupStar(document.querySelector("#gaia").value)
@@ -293,7 +293,6 @@ document.querySelector("form").onsubmit = async (e) => {
       star,
       published_path: published,
     });
-    statusOutput.textContent = "Preparing the scouting map…";
     form.submit();
   } catch (error) {
     form.inert = false;

@@ -1,7 +1,10 @@
+/* global fetchWithProgress */
 // A station edit can need an observer-supplied height before it can be calculated.
 export async function postPlan(query, plan, supplyHeight) {
+  // The deferred map has its own status beside the figure.
+  const request = query === "?terrain-map" ? fetch : fetchWithProgress;
   const send = () =>
-    fetch(location.pathname + query, {
+    request(location.pathname + query, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(plan),

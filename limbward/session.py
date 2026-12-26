@@ -23,6 +23,7 @@ from .ground import (
 )
 from .predict import event_corridor, predict, station_terrain_map
 from .preparation import extend_terrain, resolve_terrain, track_preview
+from .progress import report
 from .provenance import astrometric_state, bind_prediction, verify_prediction
 from .station_prediction import station_epoch, station_solution
 from .stations import StationGrid, propose_array
@@ -82,12 +83,16 @@ class PlanningSession:
 
     @cached_property
     def astronomy(self):
+        report("Checking ephemeris and Earth orientation files")
         return astronomy_inputs(self.data_directory)
 
     def find_stretch(self, star, epoch):
         time = Time(epoch)
         verify_astronomy({}, self.astronomy)
         with spice.KernelPool(self._kernels):
+            report(
+                "Searching for a grazing occultation within one hour of the entered UTC"
+            )
             paths = search(
                 [star], time - u.hour * 1, time + u.hour * 1, (-180, -90, 180, 90)
             )
@@ -106,6 +111,7 @@ class PlanningSession:
     def track_preview(self, event):
         verify_astronomy(event, self.astronomy)
         with spice.KernelPool(self._kernels):
+            report("Calculating the regional graze limit and closest approach times")
             nodes = track_preview(event)
         if len(nodes) < 2:
             raise ValueError("This stretch is below the horizon.")
@@ -116,6 +122,7 @@ class PlanningSession:
             station_solution.cache_clear()
             # Release the previous grid before allocating the next one.
             self._terrain = self._terrain_name = None
+            report(f"Loading lunar terrain from {name}")
             self._terrain = load_terrain(self.data_directory / name)
             self._terrain_name = name
         self._terrain.verify(checksums)
@@ -154,6 +161,7 @@ class PlanningSession:
     def station_terrain_map(self, event):
         verify_astronomy(event, self.astronomy)
         with spice.KernelPool(self._kernels):
+            report("Checking lunar terrain coverage along the star’s path")
             name = resolve_terrain(self.data_directory, event)
             terrain = self._lunar_terrain(name, event.get("terrain_sha256"))
             return station_terrain_map(
@@ -205,6 +213,7 @@ class PlanningSession:
             event["sampling"] = settings
             ground = self._survey(event, "ground")
             surfaces = self._survey(event, "surface")
+            report("Locating the graze limit on the reference Moon")
             frame = CampaignFrame(event, terrain)
             placement = None
             if sites is None:

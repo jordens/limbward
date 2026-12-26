@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .progress import report
+
 
 def configured_road_extract(event, directory):
     """Resolve the optional deployment road extract within the shared data store."""
@@ -126,6 +128,7 @@ def station_roads(campaign, directory, *, download):
     directory.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=directory, prefix=".limbward-part-") as tmp:
         path = Path(tmp) / name
+        report("Downloading Overture roads for the station map")
         download_vectors("segment", bounds, path)
         if not path.is_file() or not road_metadata(path):
             raise ValueError("Overture returned no road extract for these stations.")

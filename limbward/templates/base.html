@@ -27,6 +27,7 @@
     {% if standalone %}
       <script type="text/plain" id="software-license">{{ software_license() | safe }}</script>
     {% else %}
+      {{ script("static/progress.js") }}
       {{ script("static/project.js") }}
       {{ script("static/desktop-project.js") }}
     {% endif %}

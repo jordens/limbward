@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from .fetch import fetch
+from .progress import report
 from .zodiac import XZ_SHA256, XZ_URL, read_stars
 
 ESA_TAP = "https://gea.esac.esa.int/tap-server/tap/sync"
@@ -21,6 +22,7 @@ def tap_rows(endpoint, query):
             {"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": query}
         )
     )
+    report(f"Querying the star catalogue at {url.split('/')[2]}")
     with urlopen(url, timeout=20) as response:
         rows = csv.DictReader(response.read().decode().splitlines())
         if "source_id" not in (rows.fieldnames or ()):
@@ -58,6 +60,7 @@ def lookup_star(identifier, directory):
     prefix = match[2].upper().replace("XZ80Q", "XZ")
     designation = f"{prefix} {int(match[3])}"
     fetch(directory, files={XZ_URL: XZ_SHA256})
+    report(f"Looking up {designation} in the XZ80Q catalogue")
     stars = read_stars(directory / "xz80q.dat", float("inf"), designation)
     if len(stars) != 1:
         choices = ", ".join(

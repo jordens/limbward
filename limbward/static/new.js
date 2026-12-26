@@ -1,4 +1,4 @@
-/* global lookupStar, targetLookup, saveProject, trackProject, projectChanged */
+/* global fetchWithProgress, lookupStar, targetLookup, saveProject, trackProject, projectChanged */
 
 const stars = JSON.parse(document.querySelector("#stars").textContent);
 const resolved = new Map(Object.entries(stars));
@@ -27,7 +27,7 @@ form.onsubmit = async (e) => {
         "Enter both latitude and longitude, or leave both blank to find the graze.",
       );
     form.inert = true;
-    statusOutput.textContent = "Reading catalogue solution…";
+    statusOutput.textContent = `Looking up ${target} in the star catalogue…`;
     const star = resolved.get(target) ?? (await lookupStar(target));
     resolved.set(target, star);
     const project = {
@@ -44,8 +44,9 @@ form.onsubmit = async (e) => {
       },
     };
     if (!field("lat").value) {
-      statusOutput.textContent = "Finding a graze near this UTC…";
-      const response = await fetch("/plan?find-stretch", {
+      statusOutput.textContent =
+        "Searching for a grazing occultation within one hour of the entered time…";
+      const response = await fetchWithProgress("/plan?find-stretch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ star, epoch: project.epoch }),
@@ -60,7 +61,6 @@ form.onsubmit = async (e) => {
       form.inert = false;
     } else {
       form.elements.plan.value = JSON.stringify(project);
-      statusOutput.textContent = "Preparing the scout…";
       form.submit();
     }
   } catch (error) {
