@@ -15,6 +15,7 @@ from astropy.time import Time
 from astropy.utils import iers
 
 from limbward.batch import main as issue
+from limbward.clearance import Clearance
 from limbward.comparison import comparison_axes, comparison_figure
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.geometry import (
@@ -27,7 +28,7 @@ from limbward.observations import observed_profiles
 from limbward.preparation import scan_terrain, window_meridians
 from limbward.reduction import main as reduce_cli
 from limbward.reduction import match_contacts, reduce_contacts
-from limbward.shadow import dark_intervals, sample_limb
+from limbward.shadow import sample_limb
 from limbward.station_prediction import ContactScan
 from limbward.terrain import load_terrain
 
@@ -288,7 +289,7 @@ class Tunstall(unittest.TestCase):
             position, _ = instrument.get_gcrs_posvel(times)
             air = atmospheric_offset(instrument, times, position, track.starward)
             unbent = track._replace(projected=track.projected - air)
-            vacuum = dark_intervals(seconds, sample_limb(terrain, unbent).clearance)
+            vacuum = Clearance(seconds, sample_limb(terrain, unbent).clearance).dark
         # Whole-second contacts on Appleton's video, relative to 03:30 UTC.
         video = next(
             r
@@ -310,7 +311,7 @@ class Tunstall(unittest.TestCase):
         self.assertLess(dip[0] - first[1], 0.6)
         self.assertLess(dip[1] - dip[0], 0.1)
         inside = (seconds >= dip[0]) & (seconds <= dip[1])
-        self.assertLess(-timeline.clearance[inside].min(), 1)
+        self.assertLess(-timeline.value[inside].min(), 1)
 
 
 if __name__ == "__main__":

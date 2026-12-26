@@ -6,8 +6,8 @@ import numpy as np
 import spiceypy as spice
 from astropy import units as u
 
+from .clearance import Clearance
 from .geometry import ephemeris_time, shadow_track, unit
-from .shadow import linear_crossing
 
 
 @dataclass(frozen=True)
@@ -21,19 +21,15 @@ class StellarModes:
     delay: np.ndarray
     height: np.ndarray
 
-    def contact_shifts(self, time, clearance, intervals):
-        """Linear D/R responses in seconds, preserving clipped and irregular endpoints."""
-
-        def response(root):
-            if not (
-                time[0] < root < time[-1] and self.time[0] <= root <= self.time[-1]
-            ):
-                return None
-            i = np.searchsorted(time, root)
-            step = time[i] - time[i - 1]
-            rate = (clearance[i] - clearance[i - 1]) / step
-            if rate == 0:
-                return None
+    def contact_shifts(self, curve: Clearance):
+        """Linear timing responses (s) in endpoint order, including unavailable values."""
+        result = [None] * curve.endpoints.size
+        for index in curve.contacts:
+            root, rate = curve.endpoints[index], curve.rates[index]
+            if rate is None or not self.time[0] <= root <= self.time[-1]:
+                continue
+            i = curve.time.searchsorted(root)
+            step = curve.time[i] - curve.time[i - 1]
             delay, height = (
                 np.array([np.interp(root, self.time, col) for col in modes.T])
                 for modes in (self.delay, self.height)
@@ -41,11 +37,9 @@ class StellarModes:
             # Test the height perturbation over three sigma. A common time
             # translation alone does not move a crossing along the skyline.
             span = max(step, 3 * np.linalg.norm(height / rate))
-            if linear_crossing(time, clearance, root, rate, span):
-                return -height / rate - delay
-            return None
-
-        return [[response(d), response(r)] for d, r in intervals]
+            if curve.linear_crossing(index, span):
+                result[index] = -height / rate - delay
+        return result
 
 
 @dataclass(frozen=True)

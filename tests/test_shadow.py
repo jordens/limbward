@@ -3,24 +3,12 @@ import unittest
 import numpy as np
 
 from limbward.astrometry import CatalogueErrors, StellarModes
-from limbward.shadow import (
-    contact_radial_rates,
-    dark_intervals,
-    interval_extrema,
-    terrain_timing_scale,
-)
+from limbward.clearance import Clearance
 from limbward.stations import station_grid
 from limbward.transect import crossing_bands
 
 
 class StationTimeline(unittest.TestCase):
-    def test_finite_terrain_shift_uses_both_flanks(self):
-        time = np.arange(6)
-        distance = np.array([3, 1, -1, -1.5, 0, 0.5])
-        self.assertAlmostEqual(terrain_timing_scale(time, distance, 1.5, 1.25, True), 1)
-        self.assertEqual(terrain_timing_scale(time, distance, 1.5, 2, True), "turn")
-        self.assertEqual(terrain_timing_scale(time, distance, 4, 1, False), "window")
-
     def test_missing_and_incomplete_catalogue_errors(self):
         self.assertIsNone(CatalogueErrors.from_catalogue({}, None))
         with self.assertRaises(ValueError):
@@ -34,25 +22,12 @@ class StationTimeline(unittest.TestCase):
         delay = np.full((2, 1), 0.1)
         height = np.full((2, 1), 0.02)
         modes = StellarModes(grid, delay, height)
-        shifts = modes.contact_shifts(time, abs(time) - 1, [(-1, 1)])
-        np.testing.assert_allclose(shifts, [[[-0.08], [-0.12]]])
+        shifts = modes.contact_shifts(Clearance(time, abs(time) - 1))
+        np.testing.assert_allclose(shifts, [[-0.08], [-0.12]])
         # A turn within three sigma, or outside the mode grid.
         for width in (0.02, 1.5):
-            shifts = modes.contact_shifts(time, abs(time) - width, [(-width, width)])
-            self.assertEqual(shifts, [[None, None]])
-
-    def test_clipped_window_and_short_flash(self):
-        time = np.array([0, 1, 1.1, 1.2, 4])
-        distance = np.array([-1, -1, 1, -1, -1])
-        intervals = dark_intervals(time, distance)
-        np.testing.assert_allclose(intervals, [[0, 1.05], [1.15, 4]])
-        peaks, gaps = interval_extrema(time, distance, intervals)
-        np.testing.assert_array_equal(peaks, [0, 3])
-        np.testing.assert_array_equal(gaps, [2])
-        rates = contact_radial_rates(time, distance, intervals)
-        self.assertIsNone(rates[0][0])
-        self.assertIsNone(rates[1][1])
-        np.testing.assert_allclose([rates[0][1], rates[1][0]], [-20, 20])
+            shifts = modes.contact_shifts(Clearance(time, abs(time) - width))
+            self.assertEqual(shifts, [None, None])
 
     def test_multi_contact_band(self):
         profile = [0, 5, 2, 4, 0]

@@ -209,10 +209,8 @@ def replay(target, args):
         )
         timeline = scan.timeline(site, recording.centre.isot)
         dark = np.asarray(timeline.dark).reshape(-1, 2)
-        predicted = dark.ravel()
-        kinds = np.tile(["D", "R"], len(dark))
-        interior = abs(predicted) < half
-        predicted, kinds = predicted[interior], kinds[interior]
+        predicted = timeline.endpoints[timeline.contacts]
+        kinds = np.tile(["D", "R"], len(dark))[timeline.contacts]
         times = recording.times[recording.quality]
         if len(times):
             geometry = shadow_track(location(site), times, star)

@@ -14,7 +14,7 @@ from scipy.interpolate import make_interp_spline
 from .figures import mark_extremum, report_figure
 from .geometry import REFERENCE_KM, shadow_track, unit
 from .identity import generator
-from .shadow import depth_meridians, interval_extrema
+from .shadow import depth_meridians
 
 HIT_SPACING_M = 60.0
 
@@ -48,7 +48,7 @@ def surface_crossings(terrain, radial, ray, impact, angle):
 
 @dataclass
 class ProjectedLimb:
-    """Station geometry in the lunar map plane (km). Contacts use timeline indices."""
+    """Station geometry in the lunar map plane (km). Contacts use curve indices."""
 
     basis: np.ndarray
     crest_segments: np.ndarray
@@ -66,9 +66,9 @@ def project_limb(passage, basis, clock_offset):
     """Project crest pixels, ray crossings and contact points onto the station map."""
     # At fixed depth angle, u' = n' cos(beta) + s' sin(beta).
     # Estimate the speed of the moving meridian in the lunar body frame.
-    scan, timeline = passage.scan, passage.timeline
+    scan, curve = passage.scan, passage.curve
     terrain, half_window = scan.terrain, scan.half_window
-    _, gaps = interval_extrema(timeline.time, timeline.clearance, timeline.dark)
+    _, gaps = curve.extrema
     epochs = passage.centre + np.array([-half_window, 0, half_window]) * u.s
     motion = shadow_track(
         passage.site, epochs, scan.star, pressure_scale=scan.pressure_scale
@@ -80,8 +80,9 @@ def project_limb(passage, basis, clock_offset):
     )
     sweep_m_s = terrain.outer_radius * angular_step.max() / half_window
     # Each strip belongs to one dark interval, including sub-display-width pairs.
-    midpoints, edges, contacts = [], [], []
-    for interval, (start, end) in enumerate(timeline.dark):
+    midpoints, edges = [], []
+    contacts = [(i, curve.endpoints[i]) for i in curve.contacts]
+    for start, end in curve.dark:
         nodes = np.linspace(
             start,
             end,
@@ -89,11 +90,6 @@ def project_limb(passage, basis, clock_offset):
         )
         edges.extend(pairwise(nodes))
         midpoints.extend((nodes[:-1] + nodes[1:]) / 2)
-        contacts.extend(
-            (2 * interval + side, t)
-            for side, t in enumerate((start, end))
-            if -half_window < t < half_window
-        )
     ticks = (
         MaxNLocator(nbins=5).tick_values(
             clock_offset - half_window, clock_offset + half_window
@@ -103,7 +99,7 @@ def project_limb(passage, basis, clock_offset):
     ticks = ticks[abs(ticks) <= half_window]
     if abs(clock_offset) <= half_window:
         ticks = np.union1d(ticks, [-clock_offset])
-    crest_times = timeline.time
+    crest_times = curve.time
     times = np.unique(
         np.r_[
             -half_window,
@@ -129,8 +125,8 @@ def project_limb(passage, basis, clock_offset):
     weights = unit(
         np.column_stack(
             (
-                np.interp(crest_times, times, impact) - timeline.clearance,
-                timeline.depth,
+                np.interp(crest_times, times, impact) - curve.value,
+                passage.depth,
             )
         )
     )

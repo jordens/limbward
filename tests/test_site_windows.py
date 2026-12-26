@@ -14,6 +14,7 @@ from scipy.integrate import quad
 
 from limbward.astrometry import CatalogueErrors
 from limbward.campaign import editable_project, issued_project, measurement_record
+from limbward.clearance import Clearance
 from limbward.comparison import comparison_axes
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.figures import report_figure
@@ -36,7 +37,7 @@ from limbward.predict import (
 from limbward.profile import draw_terrain_profile, focus_contacts, profile_figure
 from limbward.report_notes import astrometry_notes
 from limbward.session import PlanningSession
-from limbward.station_prediction import ContactScan, StationTimeline
+from limbward.station_prediction import ContactScan
 from limbward.station_tracks import (
     contact_edge_difference_m,
     count_guide_reference,
@@ -291,8 +292,7 @@ class StationWindows(unittest.TestCase):
             time = np.arange(-2, 3, dtype=float)
 
             def measure(distance):
-                timeline = StationTimeline.from_samples(time, distance, np.zeros(5), 1)
-                trial = replace(passage, timeline=timeline)
+                trial = replace(passage, curve=Clearance(time, distance))
                 return trial.measurements(height_errors=True)
 
             empty = measurement_record(measure(np.ones(5)), 45)
@@ -306,8 +306,9 @@ class StationWindows(unittest.TestCase):
             self.assertEqual(record["dark"], [[43, 44.5], [45.5, 47]])
             self.assertTrue(record["terrain_error_warning"])
             self.assertEqual(record["clearance_time"], [45])
-            np.testing.assert_array_equal(measured.gaps.time, [0])
-            np.testing.assert_array_equal(measured.dips.clearance, [-2, -2])
+            dips, gaps = measured.curve.extrema
+            np.testing.assert_array_equal(measured.curve.time[gaps], [0])
+            np.testing.assert_array_equal(measured.curve.value[dips], [-2, -2])
 
     def test_cut_covariance_matches_perturbed_stellar_rays(self):
         event = json.loads(Path("events/berlin.json").read_text())
@@ -396,7 +397,7 @@ class StationWindows(unittest.TestCase):
             local_pass = scan.at_station(sites[0], event["epoch"])
             shift = (local_pass.centre - Time(view["epoch"])).sec
             np.testing.assert_allclose(
-                local_pass.timeline.time + shift,
+                local_pass.curve.time + shift,
                 np.asarray(view["profile"])[:, 0],
                 rtol=0,
                 atol=1e-6,

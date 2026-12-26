@@ -1,0 +1,178 @@
+"""Piecewise linear occultation geometry on a local clock. Only NumPy is required."""
+
+from dataclasses import dataclass
+from functools import cached_property
+from itertools import pairwise
+from typing import NamedTuple
+
+import numpy as np
+
+
+class SamplingComparison(NamedTuple):
+    step: float
+    intervals: int
+    max_contact_shift: float | None
+
+
+@dataclass(frozen=True)
+class Clearance:
+    """Ray minus skyline (m) at strictly increasing times (s). Negative is hidden."""
+
+    time: np.ndarray
+    value: np.ndarray
+
+    def __post_init__(self):
+        # Cached crossings and derivatives must describe the same samples.
+        for field in ("time", "value"):
+            samples = np.array(getattr(self, field), dtype=float)
+            samples.flags.writeable = False
+            object.__setattr__(self, field, samples)
+        if (
+            self.time.ndim != 1
+            or self.value.shape != self.time.shape
+            or self.time.size < 2
+            or not np.all(np.diff(self.time) > 0)
+            or not np.isfinite(self.time).all()
+            or not np.isfinite(self.value).all()
+        ):
+            raise ValueError("use finite clearance samples at increasing times")
+
+    @cached_property
+    def dark(self):
+        """D/R pairs including clipped ends. A single zero between negatives is a touch."""
+        t, c = self.time, self.value
+        hidden = c < 0
+        edges = [t[0]] if hidden[0] else []
+        for i in np.flatnonzero(hidden[1:] != hidden[:-1]):
+            # Preserve exact knots so adjacent segments share the very same endpoint.
+            if c[i] == 0:
+                root = t[i]
+            elif c[i + 1] == 0:
+                root = t[i + 1]
+            else:
+                root = t[i] + (t[i + 1] - t[i]) * c[i] / (c[i] - c[i + 1])
+            if edges and root == edges[-1]:
+                edges.pop()
+            else:
+                edges.append(root)
+        if hidden[-1]:
+            edges.append(t[-1])
+        return tuple(zip(edges[::2], edges[1::2], strict=True))
+
+    @property
+    def clipped(self):
+        """Whether the first and last endpoints represent window limits."""
+        return bool(self.value[0] < 0), bool(self.value[-1] < 0)
+
+    @cached_property
+    def endpoints(self):
+        """Flattened coverage boundaries. Even indices are D, odd R, unless clipped."""
+        roots = np.ravel(self.dark)
+        roots.flags.writeable = False
+        return roots
+
+    @property
+    def contacts(self):
+        """Indices of actual D/R contacts in the original endpoint order."""
+        left, right = self.clipped
+        return range(int(left), self.endpoints.size - int(right))
+
+    @cached_property
+    def extrema(self):
+        """Sample indices of deepest dips and brightest enclosed gaps, earliest on ties."""
+
+        def peak(start, end, select):
+            left = self.time.searchsorted(start)
+            right = self.time.searchsorted(end, side="right")
+            return left + select(self.value[left:right])
+
+        return (
+            np.array([peak(a, b, np.argmin) for a, b in self.dark], dtype=int),
+            np.array(
+                [peak(b, c, np.argmax) for (_, b), (c, _) in pairwise(self.dark)],
+                dtype=int,
+            ),
+        )
+
+    @cached_property
+    def rates(self):
+        """Clearance derivatives (m/s) by endpoint. No two-sided rate at a corner."""
+
+        def rate(root):
+            t, c = self.time, self.value
+            i = t.searchsorted(root)
+            if root <= t[0] or root >= t[-1]:
+                return None
+            slope = (c[i] - c[i - 1]) / (t[i] - t[i - 1])
+            if t[i] == root:
+                right = (c[i + 1] - c[i]) / (t[i + 1] - t[i])
+                if not np.isclose(slope, right, atol=0, rtol=1e-10):
+                    return None
+            return float(slope) if slope else None
+
+        return tuple(rate(root) for root in self.endpoints)
+
+    def linear_crossing(self, index, span):
+        """Require one crossing and both flanks within 25% of the linear prediction."""
+        rate = self.rates[index]
+        roots = self.endpoints
+        root = roots[index]
+        left, right = root - span, root + span
+        if (
+            rate is None
+            or left < self.time[0]
+            or right > self.time[-1]
+            or (index and left <= roots[index - 1])
+            or (index + 1 < len(roots) and right >= roots[index + 1])
+        ):
+            return False
+        # A ridge between the two outer samples can reverse the crossing.
+        # On each linear segment the bounds need checking only at its ends.
+        start, stop = self.time.searchsorted([left, right])
+        knots = np.r_[left, self.time[start:stop], right]
+        expected = rate * (knots - root)
+        actual = np.interp(knots, self.time, self.value)
+        return np.all(np.diff(actual) * rate >= 0) and np.all(
+            abs(actual - expected) <= 0.25 * abs(expected)
+        )
+
+    def timing_scale(self, index, height):
+        """Largest timing shift (s) for ±height (m) along the two monotone flanks."""
+        time, clearance = self.time, self.value
+        root = self.endpoints[index]
+        shifts = []
+        for direction in (-1, 1):
+            i = (
+                np.searchsorted(time, root, side="left") - 1
+                if direction < 0
+                else np.searchsorted(time, root, side="right")
+            )
+            sign = -direction if index % 2 == 0 else direction
+            previous_time, previous_height = root, 0.0
+            while 0 <= i < len(time):
+                level = sign * clearance[i]
+                if level < previous_height:
+                    return "turn"
+                if level >= height:
+                    crossing = np.interp(
+                        height, [previous_height, level], [previous_time, time[i]]
+                    )
+                    shifts.append(abs(crossing - root))
+                    break
+                previous_time, previous_height = time[i], level
+                i += direction
+        # A known turn on either flank takes precedence over missing coverage.
+        return max(shifts) if len(shifts) == 2 else "window"
+
+    def compare_sampling(self, stride):
+        """Compare ordered contacts on a coarser subset retaining both window ends."""
+        last = len(self.time) - 1
+        indices = np.r_[np.arange(0, last, stride), last]
+        coarse = Clearance(self.time[indices], self.value[indices])
+        shift = None
+        if self.contacts and len(self.dark) == len(coarse.dark):
+            delta = self.endpoints[self.contacts] - coarse.endpoints[coarse.contacts]
+            shift = float(np.max(abs(delta)))
+        return SamplingComparison(
+            coarse.time[1] - coarse.time[0], len(coarse.dark), shift
+        )

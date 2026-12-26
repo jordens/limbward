@@ -14,9 +14,9 @@ def scan_clock(stations, reference, normal, shift):
     scan = reference.scan
     roots = np.concatenate([np.ravel(s["dark"])[contact_indices(s)] for s in stations])
     if roots.size > 1 and np.ptp(roots) > 0:
-        t = reference.timeline.time + shift
+        t = reference.curve.time + shift
         inside = (t >= roots.min()) & (t <= roots.max())
-        heights = reference.timeline.clearance[inside]
+        heights = reference.curve.value[inside]
         if heights.size and np.ptp(heights) > 0:
             # At closest approach the time derivative of impact radius is zero.
             instant = reference.centre.reshape(1)

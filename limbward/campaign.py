@@ -100,48 +100,54 @@ def stellar_cut(modes, shift):
 
 def measurement_record(measured: "StationMeasurements", shift):
     """Encode local measurements on the campaign clock using the existing project units."""
-    timeline = measured.timeline
+
+    # Campaign records pair D/R endpoints and use skyline rise, opposite to clearance.
+    def pairs(values):
+        return [list(values[i : i + 2]) for i in range(0, len(values), 2)]
+
+    curve, sampling = measured.curve, measured.sampling
+    dips, gaps = curve.extrema
     comparison = {
-        "coarse_step_s": timeline.coarse_step,
-        "coarse_intervals": timeline.coarse_intervals,
+        "coarse_step_s": sampling.step,
+        "coarse_intervals": sampling.intervals,
     }
-    if timeline.max_contact_shift is not None:
-        comparison["max_contact_shift_s"] = timeline.max_contact_shift
+    if sampling.max_contact_shift is not None:
+        comparison["max_contact_shift_s"] = sampling.max_contact_shift
     record = {
-        "window": [timeline.time[0] + shift, timeline.time[-1] + shift],
-        "sampling_sensitive": len(timeline.dark) != timeline.coarse_intervals,
+        "window": [curve.time[0] + shift, curve.time[-1] + shift],
+        "sampling_sensitive": len(curve.dark) != sampling.intervals,
         "sampling_comparison": comparison,
-        "dark": [[a + shift, b + shift] for a, b in timeline.dark],
-        "clipped": list(timeline.clipped),
-        "radial_rate_m_s": measured.radial_rates,
-        "penetration_m": (-measured.dips.clearance).tolist(),
-        "penetration_time": (measured.dips.time + shift).tolist(),
-        "clearance_m": measured.gaps.clearance.tolist(),
-        "clearance_time": (measured.gaps.time + shift).tolist(),
-        "fresnel_s": measured.fresnel,
+        "dark": [[a + shift, b + shift] for a, b in curve.dark],
+        "clipped": list(curve.clipped),
+        "radial_rate_m_s": pairs([-r if r is not None else None for r in curve.rates]),
+        "penetration_m": (-curve.value[dips]).tolist(),
+        "penetration_time": (curve.time[dips] + shift).tolist(),
+        "clearance_m": curve.value[gaps].tolist(),
+        "clearance_time": (curve.time[gaps] + shift).tolist(),
+        "fresnel_s": pairs(measured.fresnel),
         "closest_ray_height_km": measured.closest_ray_height / 1000,
     }
-    if timeline.dark:
+    if curve.dark:
         record.update(
-            contact_angle_deg=(np.degrees(measured.contact_angle) % 360).tolist(),
-            penetration_angle_deg=(np.degrees(measured.dips.angle) % 360).tolist(),
-            clearance_angle_deg=(np.degrees(measured.gaps.angle) % 360).tolist(),
+            contact_angle_deg=pairs(
+                (np.degrees(measured.contact_angle) % 360).tolist()
+            ),
+            penetration_angle_deg=(np.degrees(measured.dip_angle) % 360).tolist(),
+            clearance_angle_deg=(np.degrees(measured.gap_angle) % 360).tolist(),
         )
     if measured.terrain_warning:
         record["terrain_error_warning"] = measured.terrain_warning
     if measured.terrain_errors is not None:
-        record["terrain_contact_errors"] = [
+        record["terrain_contact_errors"] = pairs(
             [
                 {"height_m": error.height, "shift_s": error.shift} if error else None
-                for error in pair
+                for error in measured.terrain_errors
             ]
-            for pair in measured.terrain_errors
-        ]
+        )
     if measured.stellar_modes is not None:
-        record["stellar_contact_modes_s"] = [
-            [v.tolist() if v is not None else None for v in pair]
-            for pair in measured.stellar_modes
-        ]
+        record["stellar_contact_modes_s"] = pairs(
+            [v.tolist() if v is not None else None for v in measured.stellar_modes]
+        )
     return record
 
 

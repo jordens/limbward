@@ -196,9 +196,9 @@ def synoptic_tracks(stations, active, mean_angle):
     grid = np.linspace(-half, half, int(np.ceil(half)) + 1)
     for name, station in stations.items():
         passage = station.passage
-        timeline = passage.timeline
+        curve = passage.curve
         # Include every contact when sampling the otherwise smooth stellar track.
-        samples = np.union1d(grid, np.ravel(timeline.dark))
+        samples = np.union1d(grid, curve.endpoints)
         track = shadow_track(
             passage.site,
             passage.centre + samples * u.s,
@@ -213,12 +213,12 @@ def synoptic_tracks(stations, active, mean_angle):
         ).tolist()
 
         # Express all skylines in the mean-limit datum before combining extents.
-        edge = -timeline.clearance / 1000
+        edge = -curve.value / 1000
         ray_height = np.interp(0, samples, heights)
         if name == active:
             zero = ray_height
         reference_bounds.extend((edge.min() + ray_height, edge.max() + ray_height))
-        above_sphere = edge + np.interp(timeline.time, samples, heights)
+        above_sphere = edge + np.interp(curve.time, samples, heights)
         sphere_bounds.extend((above_sphere.min(), above_sphere.max()))
         for _, _, count in crossing_bands(edge):
             max_contacts = max(max_contacts, count)
@@ -421,8 +421,8 @@ def array_profile(
     transect = scan.transect(site, axis, centre)
     seconds = transect.time
     if selected:
-        timeline = selected.passage.timeline
-        profile = transect.project(timeline.time, timeline.clearance, timeline.depth)
+        curve = selected.passage.curve
+        profile = transect.project(curve.time, curve.value, selected.passage.depth)
     else:
         profile = transect.profile(terrain, with_depth=True)
     sphere_height = REFERENCE_KM - np.linalg.norm(transect.track.projected, axis=1)
