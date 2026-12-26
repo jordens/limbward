@@ -360,6 +360,12 @@ test("cancel a failed station drag and restore the issued selection", async ({
     expect(await pinX()).toBeCloseTo(dropped, 0);
     expect(dropped).not.toBe(original);
     expect(await lonA.textContent()).not.toBe(originalLongitude);
+    const directions = new URL(
+      await page.locator("#station-link").getAttribute("href"),
+    );
+    const [, longitude] = directions.searchParams.get("destination").split(",");
+    expect(Number(longitude).toFixed(5)).toBe(await lonA.textContent());
+    await expect(page.locator("#sightline")).toBeHidden();
   } finally {
     release();
   }
@@ -368,8 +374,36 @@ test("cancel a failed station drag and restore the issued selection", async ({
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect.poll(pinX).toBeCloseTo(original, 0);
   await expect(lonA).toHaveText(originalLongitude);
+  await expect(page.locator("#station-link")).toContainText("Directions to B");
+  await expect(page.locator("#sightline")).toBeVisible();
   await expect(selectedContacts).toHaveAttribute("data-station", "B");
   await expect(selectedPosition).toHaveAttribute("data-station", "B");
+
+  // Reverting both fields after a failed drag must also restore the issued selection.
+  await page.route(
+    new URL(page.url()).pathname,
+    (route) => route.fulfill({ status: 503, body: "Prediction unavailable" }),
+    { times: 1 },
+  );
+  await pinA.scrollIntoViewIfNeeded();
+  const pin = await pinA.boundingBox();
+  await page.mouse.move(pin.x + 16, pin.y + 16);
+  await page.mouse.down();
+  await page.mouse.move(pin.x + 48, pin.y + 32, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator("#edit-status")).toContainText("Apply to retry");
+  await page
+    .locator('#station-edit [name="latitude"]')
+    .fill(String(stations[0].latitude));
+  await page
+    .locator('#station-edit [name="longitude"]')
+    .fill(String(stations[0].longitude));
+  await expect(selectedPosition).toHaveAttribute("data-station", "B");
+  await expect(selectedContacts).toHaveAttribute("data-station", "B");
+  await expect(page.locator("#field-sheet")).toHaveText(
+    "Download field sheet for station B",
+  );
+  await expect(page.locator("#plan-exports")).toHaveJSProperty("inert", false);
 });
 
 test("station revisits reuse the report until the array changes", async ({

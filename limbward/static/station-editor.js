@@ -10,6 +10,15 @@ import {
   showStationPosition,
 } from "./station-map.js";
 
+import {
+  editablePlan,
+  editedAperture,
+  placeStation,
+  projectState,
+  withStation,
+  withoutStation,
+} from "./station-plan.js";
+
 const editor = document.querySelector("#sites-table");
 const editStatus = document.querySelector("#edit-status");
 const addStation = document.querySelector("#add-station");
@@ -24,37 +33,11 @@ let currentView = {
   navigation: navigation.innerHTML,
   figure: report.innerHTML,
 };
-function plan() {
-  const { prediction, ...inputs } = currentView.event;
-  return structuredClone(inputs);
-}
 
 const views = new Map([[initial.active, currentView]]);
-trackProject(() => {
-  const {
-    stations,
-    array_reference,
-    terrain,
-    timeline_epoch,
-    elevation_sources,
-  } = currentView.event;
-  return [
-    array_reference?.latitude,
-    array_reference?.longitude,
-    array_reference?.height,
-    terrain,
-    timeline_epoch,
-    stations.map((site) => [
-      site.name,
-      site.latitude,
-      site.longitude,
-      site.height,
-      elevation_sources?.[site.height_source] ?? site.height_source,
-    ]),
-  ];
-});
+trackProject(() => projectState(currentView.event));
 let placing = false;
-let pendingMove = false;
+let draft = null;
 const terrainObserver = new IntersectionObserver((entries) => {
   for (const entry of entries)
     if (entry.isIntersecting && entry.target.isConnected)
@@ -72,7 +55,7 @@ async function fetchTerrain() {
   const response = await fetch(location.pathname + "?terrain-map", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(plan()),
+    body: JSON.stringify(editablePlan(currentView.event)),
   });
   if (!response.ok) throw new Error(await response.text());
   return response.text();
@@ -108,59 +91,78 @@ function setPlacement(enabled) {
     ? "Click map to place station."
     : "";
 }
-async function submitPlan(next, { selection = false, query = "" } = {}) {
+async function requestPrediction(next, query) {
+  const name = next.active_station;
+  const send = () =>
+    fetch(location.pathname + query, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(next),
+    });
+  let response = await send();
+  const placed = next.stations?.find(
+    (site) => site.name === name && site.height == null,
+  );
+  if (response.status === 422 && placed) {
+    const input = window.prompt(
+      "Terrain height unavailable. Enter the aperture height in metres above the WGS84 ellipsoid for station " +
+        name +
+        ".",
+    );
+    if (input?.trim() && Number.isFinite(Number(input))) {
+      Object.assign(placed, {
+        height: Number(input),
+        height_source: "manual",
+      });
+      if (placed === draft) {
+        form.elements.height.value = placed.height;
+        showStationPosition(placed);
+      }
+      response = await send();
+    }
+  }
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
+}
+
+function selectStation(site) {
+  if (placing) setPlacement(false);
+  const cached = views.get(site.name);
+  if (cached) {
+    editStatus.textContent = "";
+    displayView(cached);
+    return;
+  }
+  return submitPlan(
+    { ...currentView.event, active_station: site.name },
+    "?station",
+  );
+}
+
+async function submitPlan(next, query = "") {
   if (form.inert) return;
   editStatus.textContent = "";
   const name = next.active_station;
-  if (selection && views.has(name)) {
-    if (placing) setPlacement(false);
-    displayView(views.get(name));
-    return;
-  }
   setBusy(name ? `Calculating station ${name}…` : "Calculating array…");
   highlightStation(name);
   report.setAttribute("aria-busy", "true");
   for (const button of report.querySelectorAll(".contact-time"))
     button.disabled = true;
   try {
-    const send = () =>
-      fetch(location.pathname + query, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(next),
-      });
-    let response = await send();
-    const placed = next.stations?.find(
-      (site) => site.name === name && site.height == null,
-    );
-    if (response.status === 422 && placed) {
-      const input = window.prompt(
-        "Terrain height unavailable. Enter the aperture height in metres above the WGS84 ellipsoid for station " +
-          name +
-          ".",
-      );
-      if (input?.trim() && Number.isFinite(Number(input))) {
-        Object.assign(placed, {
-          height: Number(input),
-          height_source: "manual",
-        });
-        response = await send();
-      }
-    }
-    if (!response.ok) throw new Error(await response.text());
-    const result = await response.json();
-    if (!selection) views.clear();
-    pendingMove = false;
-    window.removeEventListener("beforeunload", warnAboutDraft);
+    const result = await requestPrediction(next, query);
+    const edited = !next.prediction;
+    if (edited) views.clear();
     displayView(result);
-    if (!selection) projectChanged();
+    if (edited) projectChanged();
     editStatus.textContent = "";
-    return result;
   } catch (error) {
-    highlightStation();
+    highlightStation(draft?.name);
     for (const button of report.querySelectorAll(".contact-time"))
       button.disabled = false;
-    editStatus.textContent = "Could not update prediction. " + error.message;
+    editStatus.textContent =
+      "Could not update prediction. " +
+      error.message +
+      (draft ? " Apply to retry or cancel the edit." : "");
   } finally {
     report.removeAttribute("aria-busy");
     setBusy();
@@ -181,6 +183,7 @@ function displayView(result) {
 }
 function setBusy(message = "") {
   if (message && placing) setPlacement(false);
+  const pendingMove = draft !== null;
   allowStationDrag(!message && !pendingMove);
   addStation.disabled =
     Boolean(message) || pendingMove || currentView.stations.length >= 64;
@@ -216,7 +219,9 @@ async function downloadFieldSheet(site) {
 
 document.addEventListener("submit", (event) => {
   if (event.target.matches("#rescout, #update-star"))
-    event.target.elements.plan.value = JSON.stringify(plan());
+    event.target.elements.plan.value = JSON.stringify(
+      editablePlan(currentView.event),
+    );
   if (event.target.id === "rescout")
     document.querySelector(".progress").textContent =
       "Calculating the scouting track…";
@@ -229,84 +234,15 @@ document.addEventListener("keydown", (event) => {
   if (placing && event.key === "Escape") setPlacement(false);
 });
 
-function placeOnMap({ lat, lng }) {
+function placeOnMap(point) {
   if (!placing || editor.inert) return;
   setPlacement(false);
-  const next = plan();
-  const names = new Set(next.stations.map((site) => site.name));
-  let name;
-  for (let i = 0; i < 64; i++) {
-    const prefix = Math.floor(i / 26);
-    name =
-      (prefix ? String.fromCharCode(64 + prefix) : "") +
-      String.fromCharCode(65 + (i % 26));
-    if (!names.has(name)) break;
-  }
-  next.stations.push({ name, latitude: lat, longitude: lng });
-  next.active_station = name;
-  next.station_count = next.stations.length;
-  submitPlan(next);
+  submitPlan(placeStation(currentView.event, point));
 }
 
-function removeStation(active) {
-  const next = plan();
-  if (!window.confirm("Remove station " + active + " from this project?"))
-    return;
-  const index = next.stations.findIndex((site) => site.name === active);
-  next.stations.splice(index, 1);
-  next.station_count = next.stations.length;
-  next.active_station =
-    next.stations[Math.min(index, next.stations.length - 1)].name;
-  submitPlan(next);
-}
-
-async function moveStation(site, latitude, longitude, height = site.height) {
-  const positionChanged =
-    latitude !== site.latitude || longitude !== site.longitude;
-  if (!positionChanged && height === site.height) return;
-  const next = plan();
-  const moved = next.stations.find((s) => s.name === site.name);
-  Object.assign(moved, editedAperture(moved, latitude, longitude, height));
-  showStationPosition(moved, positionChanged);
-  if (
-    positionChanged &&
-    height === site.height &&
-    site.height_source !== "manual"
-  ) {
-    delete moved.height;
-    delete moved.height_source;
-  }
-  const result = await submitPlan({ ...next, active_station: site.name });
-  if (!result && !pendingMove) {
-    displayStation(site);
-    document.getElementById("station-heading").textContent =
-      "Station " + site.name;
-    highlightStation(site.name);
-    for (const input of fields) input.value = moved[input.name] ?? height;
-    const error = editStatus.textContent;
-    draftChanged();
-    editStatus.textContent = error + " Apply to retry or cancel the edit.";
-  }
-  return result;
-}
-
-function editedAperture(site, latitude, longitude, height) {
-  const moved = latitude !== site.latitude || longitude !== site.longitude;
-  const sample = site.mapped_surface;
-  const estimated =
-    sample && [sample.dataset, sample.source].includes(site.height_source);
-  return {
-    ...site,
-    latitude,
-    longitude,
-    height,
-    height_source:
-      height !== site.height || (moved && estimated)
-        ? "manual"
-        : site.height_source,
-    mapped_surface: moved ? undefined : sample,
-    offset: moved ? undefined : site.offset,
-  };
+function removeStation(name) {
+  if (window.confirm("Remove station " + name + " from this project?"))
+    submitPlan(withoutStation(currentView.event, name));
 }
 
 const form = document.querySelector("#station-edit");
@@ -315,7 +251,9 @@ const fieldSheet = document.querySelector("#field-sheet");
 const lookup = document.querySelector("#lookup-height");
 let selectedSite;
 function displayStation(site) {
-  selectedSite = site;
+  draft = null;
+  window.removeEventListener("beforeunload", warnAboutDraft);
+  selectedSite = currentView.event.stations.find((s) => s.name === site.name);
   for (const input of fields) {
     const value =
       site[input.name]?.toFixed(input.name === "height" ? 2 : 5) ?? "";
@@ -330,60 +268,62 @@ function draftValue(input) {
     ? selectedSite[input.name]
     : input.valueAsNumber;
 }
-function draftChanged() {
-  pendingMove = fields.some(
-    (input) => draftValue(input) !== selectedSite[input.name],
-  );
-  if (pendingMove) window.addEventListener("beforeunload", warnAboutDraft);
-  else window.removeEventListener("beforeunload", warnAboutDraft);
-  if (pendingMove && placing) setPlacement(false);
-  if (fields.every((input) => input.validity.valid)) {
-    const { latitude, longitude, height } = form.elements;
-    showStationPosition(
-      editedAperture(
-        selectedSite,
-        draftValue(latitude),
-        draftValue(longitude),
-        draftValue(height),
-      ),
-    );
+function previewDraft(latitude, longitude, height, pan = false) {
+  draft = editedAperture(selectedSite, latitude, longitude, height);
+  if (!draft) {
+    if (selectedSite.name !== currentView.active) showPrediction(currentView);
+    else {
+      window.removeEventListener("beforeunload", warnAboutDraft);
+      showStationPosition(
+        currentView.stations.find((s) => s.name === selectedSite.name),
+      );
+    }
+    editStatus.textContent = "";
+  } else {
+    if (placing) setPlacement(false);
+    window.addEventListener("beforeunload", warnAboutDraft);
+    if (fields.every((input) => input.validity.valid))
+      showStationPosition(draft, pan);
+    editStatus.textContent =
+      "Station inputs edited. Results show the last calculation.";
   }
   setBusy();
-  editStatus.textContent = pendingMove
-    ? "Station inputs edited. Results show the last calculation."
-    : "";
 }
-form.oninput = draftChanged;
-form.onreset = () => {
+
+function applyDraft() {
+  if (!draft) return;
+  return submitPlan(withStation(currentView.event, draft));
+}
+
+function moveStation(site, point) {
+  displayStation(site);
+  form.elements.latitude.value = point.lat;
+  form.elements.longitude.value = point.lng;
+  previewDraft(point.lat, point.lng, site.height, true);
+  return applyDraft();
+}
+
+form.oninput = () => {
+  const { latitude, longitude, height } = form.elements;
+  previewDraft(draftValue(latitude), draftValue(longitude), draftValue(height));
+};
+form.onreset = (event) => {
+  event.preventDefault();
   showPrediction(currentView);
-  draftChanged();
+  editStatus.textContent = "";
+  setBusy();
 };
 form.onsubmit = (event) => {
   event.preventDefault();
-  if (!pendingMove) return;
-  const { latitude, longitude, height } = form.elements;
-  moveStation(
-    selectedSite,
-    draftValue(latitude),
-    draftValue(longitude),
-    draftValue(height),
-  );
+  applyDraft();
 };
-lookup.onclick = () =>
-  submitPlan(
-    { ...plan(), active_station: selectedSite.name },
-    { query: "?height" },
-  );
+lookup.onclick = () => submitPlan(editablePlan(currentView.event), "?height");
 fieldSheet.onclick = () => downloadFieldSheet(selectedSite);
 
 observeTerrain();
 startStationView({
-  select: (site) =>
-    submitPlan(
-      { ...currentView.event, active_station: site.name },
-      { selection: true, query: "?station" },
-    ),
-  move: (site, point) => moveStation(site, point.lat, point.lng),
+  select: selectStation,
+  move: moveStation,
   placeOnMap,
   displayStation,
   remove: removeStation,

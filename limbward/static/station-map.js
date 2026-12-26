@@ -561,6 +561,7 @@ function highlightStation(name = active) {
 }
 
 function showStationPosition(site, pan = false) {
+  showStationSightline(site);
   const point = stationPoint(site);
   stationPins.get(site.name).setLatLng(point);
   if (pan) map.panInside(point, { padding: [20, 20], animate: false });
