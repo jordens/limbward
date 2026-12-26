@@ -1,5 +1,14 @@
 /* global L, streetLayer, aerialLayer */
-/* exported addStationLayers */
+/* exported addStationLayers, grazeBand */
+
+// Follow the two limits in opposite directions to close the band on the map and in KML.
+function grazeBand(nodes) {
+  return [
+    ...nodes.map((n) => n.low),
+    ...nodes.map((n) => n.high).reverse(),
+    nodes[0].low,
+  ];
+}
 
 function addStationLayers(map, { roads, landmarks, missing_landmarks, event }) {
   const offline = L.layerGroup();

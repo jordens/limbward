@@ -1,13 +1,7 @@
-/* global L, addStationLayers, nearestLongitude, trackIndex, referenceMarker, fileSlug, downloadFile, stationKml, saveProject, downloadProject */
+/* global L, addStationLayers, grazeBand, nearestLongitude, trackIndex, referenceMarker, fileSlug, downloadFile, stationKml, saveProject, downloadProject */
 
 let currentView = JSON.parse(document.getElementById("map-data").textContent);
-const {
-  roads,
-  editable,
-  road_extent: box,
-  road_error,
-  epoch: initialEpoch,
-} = currentView;
+const { roads, editable, road_extent: box, road_error } = currentView;
 const fixedStation = !editable && currentView.active != null;
 const map = L.map("map", { maxZoom: 22 });
 const origin =
@@ -38,25 +32,23 @@ L.control.scale({ imperial: false }).addTo(map);
 addStationLayers(map, currentView);
 
 const stationPins = new Map();
-const placementAxis = L.layerGroup().addTo(map);
+const overlays = L.layerGroup().addTo(map);
 function drawPlacementAxis() {
   const { transect, guide } = currentView;
-  placementAxis.clearLayers();
   document.querySelector("#station-line-key").hidden = !guide;
   const key = document.getElementById("scan-key");
   key.hidden = !guide?.scan;
   const style = { color: "#476760", weight: 2, interactive: false };
   if (!guide) {
-    if (transect)
-      L.polyline(transect.map(stationPoint), style).addTo(placementAxis);
+    if (transect) L.polyline(transect.map(stationPoint), style).addTo(overlays);
     return;
   }
   const { offsets, band, scan } = guide;
   const points = guide.points.map(localPoint);
-  L.polyline(points, style).addTo(placementAxis);
+  L.polyline(points, style).addTo(overlays);
   if (guide.origin)
     referenceMarker(localPoint(guide.origin))
-      .addTo(placementAxis)
+      .addTo(overlays)
       .bindTooltip("Campaign origin · 0 m");
   const zeroIndex = offsets.indexOf(0);
   if (zeroIndex >= 0) {
@@ -68,7 +60,7 @@ function drawPlacementAxis() {
       fillOpacity: 1,
       interactive: false,
     })
-      .addTo(placementAxis)
+      .addTo(overlays)
       .bindTooltip("0 m", {
         permanent: true,
         direction: "bottom",
@@ -81,14 +73,14 @@ function drawPlacementAxis() {
       ...style,
       weight: 4,
       opacity: 0.6,
-    }).addTo(placementAxis);
+    }).addTo(overlays);
   }
   for (const line of guide.station_parallels)
     L.polyline(line.map(localPoint), {
       ...style,
       weight: 1.5,
       dashArray: "6 4",
-    }).addTo(placementAxis);
+    }).addTo(overlays);
   if (!scan) return;
   const path = scan.points.map(localPoint);
   const nearest = trackIndex(map, path);
@@ -98,7 +90,7 @@ function drawPlacementAxis() {
     opacity: 1,
     color: "white",
     weight: 4,
-  }).addTo(placementAxis);
+  }).addTo(overlays);
   L.polyline(path, {
     color: "#802568",
     className: "limb-scan",
@@ -106,7 +98,7 @@ function drawPlacementAxis() {
     weight: 2.4,
     opacity: 1,
   })
-    .addTo(placementAxis)
+    .addTo(overlays)
     .bindTooltip("", { sticky: true })
     .on("mousemove", ({ target, latlng }) => {
       const index = nearest(latlng);
@@ -128,126 +120,34 @@ function drawPlacementAxis() {
 }
 
 const sightLayer = L.layerGroup().addTo(map);
-const corridorLayer = L.layerGroup().addTo(map);
-const tickLayer = L.layerGroup().addTo(map);
-function timeMark({ point, time }, epoch) {
-  const seconds = (time - epoch) / 1000;
-  const magnitude = Math.abs(seconds);
-  const number =
-    magnitude < 1 ? Number(magnitude.toPrecision(1)) : Math.round(magnitude);
-  const sign = seconds < 0 ? "−" : seconds > 0 ? "+" : "";
-  L.circleMarker(map.containerPointToLatLng(point), {
-    radius: 2,
-    color: "#305f78",
-    interactive: false,
-  })
-    .addTo(tickLayer)
-    .bindTooltip(`${sign}${number} s`, {
-      permanent: true,
-      direction: "top",
-      className: "track-time",
-    });
-}
-
-function visibleSegments(nodes) {
-  const inset = L.point(38, 28);
-  const bounds = L.bounds(inset, map.getSize().subtract(inset));
-  const track = nodes.map((n) => ({
-    point: map.latLngToContainerPoint(localPoint(n.centre)),
-    time: Date.parse(n.epoch),
-  }));
-  const segments = [];
-  for (let i = 1; i < track.length; i++) {
-    const a = track[i - 1],
-      b = track[i];
-    const length = a.point.distanceTo(b.point);
-    if (!length) continue;
-    const clipped = L.LineUtil.clipSegment(a.point, b.point, bounds);
-    if (!clipped) continue;
-    segments.push(
-      clipped.map((point) => ({
-        point,
-        time: a.time + ((b.time - a.time) * a.point.distanceTo(point)) / length,
-      })),
-    );
-  }
-  return segments;
-}
-
-function drawTimes() {
-  tickLayer.clearLayers();
-  const segments = visibleSegments(currentView.corridor?.nodes ?? []);
-  if (!segments.length) return;
-  const epoch = Date.parse(currentView.event?.timeline_epoch ?? initialEpoch);
-  const first = segments[0][0],
-    last = segments.at(-1)[1];
-  const crossing = segments.find(
-    ([a, b]) => a.time <= epoch && epoch <= b.time && a.time < b.time,
-  );
-  if (crossing) {
-    const [a, b] = crossing;
-    const fraction = (epoch - a.time) / (b.time - a.time);
-    const zero = a.point.add(b.point.subtract(a.point).multiplyBy(fraction));
-    timeMark({ point: zero, time: epoch }, epoch);
-    const far =
-      zero.distanceTo(first.point) >= zero.distanceTo(last.point)
-        ? first
-        : last;
-    if (zero.distanceTo(far.point) >= 140 && Math.abs(far.time - epoch) >= 1000)
-      timeMark(far, epoch);
-  } else if (
-    last.time - first.time >= 30000 &&
-    first.point.distanceTo(last.point) >= 200
-  ) {
-    // Two separated clocks show direction and pace at regional scale.
-    timeMark(first, epoch);
-    timeMark(last, epoch);
-  } else {
-    const duration = ([a, b]) => b.time - a.time;
-    const [a, b] = segments.reduce((x, y) =>
-      duration(x) >= duration(y) ? x : y,
-    );
-    timeMark(
-      { point: a.point.add(b.point).divideBy(2), time: (a.time + b.time) / 2 },
-      epoch,
-    );
-  }
-}
 function drawCorridor() {
   const { nodes, reason, minimum_crossings } = currentView.corridor ?? {};
-  corridorLayer.clearLayers();
   document.querySelector("#track-key").hidden = !nodes?.length;
   document.querySelector("#corridor-status").textContent = reason
     ? "Regional graze limit unavailable. " + reason
     : "";
-  if (nodes?.length) {
-    const outline = [
-      ...nodes.map((n) => localPoint(n.low)),
-      ...nodes.map((n) => localPoint(n.high)).reverse(),
-    ];
-    for (const [color, weight] of [
-      ["#fff", 4],
-      ["#24566b", 2],
-    ])
-      L.polygon(outline, {
-        color,
-        weight,
-        opacity: 1,
-        fill: false,
-        interactive: false,
-      }).addTo(corridorLayer);
-    L.polyline(
-      nodes.map((n) => localPoint(n.centre)),
-      { color: "#154e85", weight: 3, dashArray: "14 5 2 5" },
-    )
-      .addTo(corridorLayer)
-      .bindTooltip("Smooth-Moon graze limit");
-    document.querySelector("#track-key span").textContent =
-      `The solid outline encloses the estimated band with at least ${minimum_crossings} contacts from sampled cross-track cuts.`;
-  }
-  drawTimes();
+  if (!nodes?.length) return;
+  const outline = grazeBand(nodes).map(localPoint);
+  for (const [color, weight] of [
+    ["#fff", 4],
+    ["#24566b", 2],
+  ])
+    L.polygon(outline, {
+      color,
+      weight,
+      opacity: 1,
+      fill: false,
+      interactive: false,
+    }).addTo(overlays);
+  L.polyline(
+    nodes.map((n) => localPoint(n.centre)),
+    { color: "#154e85", weight: 3, dashArray: "14 5 2 5" },
+  )
+    .addTo(overlays)
+    .bindTooltip("Smooth-Moon graze limit");
+  document.querySelector("#track-key span").textContent =
+    `The solid outline encloses the estimated band with at least ${minimum_crossings} contacts from sampled cross-track cuts.`;
 }
-map.on("moveend", drawTimes);
 
 function download(blob, suffix, site) {
   const { stations, event: eventPlan } = currentView;
@@ -563,6 +463,7 @@ function allowStationDrag(allowed) {
 function showPrediction(result) {
   currentView = result;
   drawStations();
+  overlays.clearLayers();
   drawPlacementAxis();
   drawCorridor();
 }

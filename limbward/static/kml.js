@@ -1,4 +1,4 @@
-/* global L */
+/* global L, grazeBand */
 /* exported stationKml */
 
 function stationKml({ event, stations, guide, corridor }) {
@@ -10,12 +10,17 @@ function stationKml({ event, stations, guide, corridor }) {
     parent.appendChild(child);
     return child;
   }
-  const doc = element(xml.documentElement, "Document");
-  element(doc, "name", event.epoch.slice(0, 10) + " · " + event.title);
+  function feature(parent, tag, name, description) {
+    const item = element(parent, tag);
+    element(item, "name", name);
+    if (description) element(item, "description", description);
+    return item;
+  }
   const issue = event.prediction?.provenance;
-  element(
-    doc,
-    "description",
+  const doc = feature(
+    xml.documentElement,
+    "Document",
+    event.epoch.slice(0, 10) + " · " + event.title,
     [
       document.querySelector('meta[name="generator"]').content,
       issue?.computed_utc && "Calculated " + issue.computed_utc,
@@ -25,56 +30,49 @@ function stationKml({ event, stations, guide, corridor }) {
       .filter(Boolean)
       .join("\n"),
   );
-  function folder(name, parent = doc) {
-    const group = element(parent, "Folder");
-    element(group, "name", name);
-    return group;
+  // A scan vertex carries time in its third field. Only station pins have altitude.
+  function coordinate([lat, lon]) {
+    return L.Util.wrapNum(lon, [-180, 180], true) + "," + lat;
   }
-  function placemark(parent, name, description) {
-    const mark = element(parent, "Placemark");
-    element(mark, "name", name);
-    if (description) element(mark, "description", description);
-    return mark;
-  }
-  function coordinates(geometry, points) {
-    element(
-      geometry,
-      "coordinates",
-      points
-        .map(([lat, lon, height]) =>
-          [L.Util.wrapNum(lon, [-180, 180], true), lat, height]
-            .filter((v) => v !== undefined)
-            .join(","),
-        )
-        .join(" "),
+  function point(parent, name, position, description, height) {
+    const pin = element(
+      feature(parent, "Placemark", name, description),
+      "Point",
     );
-  }
-  function point(parent, name, position, description) {
-    const mark = placemark(parent, name, description);
-    coordinates(element(mark, "Point"), [position]);
+    let value = coordinate(position);
+    if (Number.isFinite(height)) {
+      element(pin, "altitudeMode", "relativeToGround");
+      value += "," + height;
+    }
+    element(pin, "coordinates", value);
   }
   function line(parent, name, points, color, description) {
-    const mark = placemark(parent, name, description);
+    const mark = feature(parent, "Placemark", name, description);
     const style = element(element(mark, "Style"), "LineStyle");
     element(style, "color", color); // KML uses alpha, blue, green, red.
     element(style, "width", "2");
     const geometry = element(mark, "LineString");
     element(geometry, "tessellate", "1");
-    coordinates(geometry, points);
+    element(geometry, "coordinates", points.map(coordinate).join(" "));
     return mark;
   }
-  const pins = folder("Stations");
-  const bearings = folder("Stellar bearings · 200 m on the ground");
-  const guides = folder("Placement guides");
+  const pins = feature(doc, "Folder", "Stations");
+  const bearings = feature(
+    doc,
+    "Folder",
+    "Stellar bearings · 200 m on the ground",
+  );
+  const guides = feature(doc, "Folder", "Placement guides");
   for (const site of stations) {
     const position = [site.latitude, site.longitude];
     const source =
       site.height_source === "reference"
         ? "Event reference height"
         : site.height_source;
-    const mark = placemark(
+    point(
       pins,
       site.name,
+      position,
       [
         `Aperture height above ellipsoid: ${site.height.toFixed(2)} m${source ? " (" + source + ")" : ""}`,
         site.window_label && "Prediction window " + site.window_label,
@@ -83,12 +81,8 @@ function stationKml({ event, stations, guide, corridor }) {
       ]
         .filter(Boolean)
         .join("\n"),
+      site.height_above_ground_m,
     );
-    const pin = element(mark, "Point");
-    if (Number.isFinite(site.height_above_ground_m)) {
-      element(pin, "altitudeMode", "relativeToGround");
-      coordinates(pin, [[...position, site.height_above_ground_m]]);
-    } else coordinates(pin, [position]);
     if (site.sightline) {
       const { end, surface } = site.sightline;
       line(bearings, site.name, [position, end], "ff70603d");
@@ -120,7 +114,7 @@ function stationKml({ event, stations, guide, corridor }) {
   }
   if (guide?.scan) {
     const scan = guide.scan;
-    const group = folder("Lunar limb scan");
+    const group = feature(doc, "Folder", "Lunar limb scan");
     const utc = scan.points.map(([, , seconds]) =>
       new Date(
         Date.parse(scan.epoch) + Math.round(seconds * 1000),
@@ -129,7 +123,7 @@ function stationKml({ event, stations, guide, corridor }) {
     const mark = line(
       group,
       "Lunar limb scan",
-      scan.points.map(([lat, lon]) => [lat, lon]),
+      scan.points,
       "ff682580",
       `Reception time at each vertex at ${scan.height_m.toFixed(2)} m ellipsoidal height. Occulted toward ${scan.dark_bearing.toFixed(1)}° true.`,
     );
@@ -139,12 +133,11 @@ function stationKml({ event, stations, guide, corridor }) {
     data.setAttribute("name", "vertexUtc");
     element(data, "value", utc.join(" "));
     for (const i of sampleIndices(utc)) {
-      const [lat, lon] = scan.points[i];
-      point(group, utc[i].slice(11, -1) + " UTC", [lat, lon], utc[i]);
+      point(group, utc[i].slice(11, -1) + " UTC", scan.points[i], utc[i]);
     }
   }
   if (corridor?.nodes.length >= 2) {
-    const regional = folder("Regional scouting");
+    const regional = feature(doc, "Folder", "Regional scouting");
     const nodes = corridor.nodes;
     line(
       regional,
@@ -153,19 +146,14 @@ function stationKml({ event, stations, guide, corridor }) {
       "ff785f30",
       `Sites where the star just grazes the smooth reference Moon. Times of closest approach run from ${nodes[0].epoch} to ${nodes.at(-1).epoch} along the line.`,
     );
-    const outline = [
-      ...nodes.map((n) => n.low),
-      ...nodes.map((n) => n.high).reverse(),
-      nodes[0].low,
-    ];
     line(
       regional,
       "Estimated multi-contact band",
-      outline,
+      grazeBand(nodes),
       "ff6b5624",
       `Interpolated between regional transects. Minimum selected crossing count: ${corridor.minimum_crossings}.`,
     );
-    const ticks = folder("Central graze · UTC", regional);
+    const ticks = feature(regional, "Folder", "Central graze · UTC");
     element(ticks, "visibility", "0");
     for (const i of sampleIndices(nodes)) {
       const node = nodes[i];
