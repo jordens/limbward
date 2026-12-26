@@ -1,7 +1,6 @@
-/* global trackProject, projectChanged, highlightTerrainContact */
+/* global trackProject, projectChanged */
 
 import {
-  initial,
   allowStationDrag,
   startStationView,
   showPrediction,
@@ -19,67 +18,15 @@ import {
   withoutStation,
 } from "./station-plan.js";
 
+import { currentView, revisit, updateReport } from "./station-report.js";
+import { postPlan } from "./station-requests.js";
+
 const editor = document.querySelector("#sites-table");
 const editStatus = document.querySelector("#edit-status");
 const addStation = document.querySelector("#add-station");
-const report = document.querySelector("#report");
-const navigation = document.querySelector("#sections");
-const title = document.querySelector("header h1");
-const note = document.querySelector("header p");
-let currentView = {
-  ...initial,
-  title: title.textContent,
-  note: note.textContent,
-  navigation: navigation.innerHTML,
-  figure: report.innerHTML,
-};
-
-const views = new Map([[initial.active, currentView]]);
 trackProject(() => projectState(currentView.event));
 let placing = false;
 let draft = null;
-const terrainObserver = new IntersectionObserver((entries) => {
-  for (const entry of entries)
-    if (entry.isIntersecting && entry.target.isConnected)
-      loadTerrain(entry.target);
-});
-function observeTerrain() {
-  terrainObserver.disconnect();
-  const button = document.querySelector("#load-terrain");
-  if (button) {
-    button.onclick = () => loadTerrain(button);
-    terrainObserver.observe(button);
-  }
-}
-async function fetchTerrain() {
-  const response = await fetch(location.pathname + "?terrain-map", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(editablePlan(currentView.event)),
-  });
-  if (!response.ok) throw new Error(await response.text());
-  return response.text();
-}
-async function loadTerrain(button) {
-  if (button.disabled) return;
-  terrainObserver.unobserve(button);
-  button.disabled = true;
-  const status = button.nextElementSibling;
-  const view = currentView;
-  status.textContent = "Drawing lunar terrain…";
-  try {
-    view.terrain ??= fetchTerrain();
-    const figure = await view.terrain;
-    if (!button.isConnected) return;
-    status.remove();
-    button.outerHTML = figure;
-    highlightTerrainContact();
-  } catch (error) {
-    delete view.terrain;
-    status.textContent = "Could not draw lunar terrain. " + error.message;
-    button.disabled = false;
-  }
-}
 function warnAboutDraft(event) {
   event.preventDefault();
 }
@@ -91,48 +38,26 @@ function setPlacement(enabled) {
     ? "Click map to place station."
     : "";
 }
-async function requestPrediction(next, query) {
-  const name = next.active_station;
-  const send = () =>
-    fetch(location.pathname + query, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next),
-    });
-  let response = await send();
-  const placed = next.stations?.find(
-    (site) => site.name === name && site.height == null,
+function supplyHeight(site) {
+  const input = window.prompt(
+    "Terrain height unavailable. Enter the aperture height in metres above the WGS84 ellipsoid for station " +
+      site.name +
+      ".",
   );
-  if (response.status === 422 && placed) {
-    const input = window.prompt(
-      "Terrain height unavailable. Enter the aperture height in metres above the WGS84 ellipsoid for station " +
-        name +
-        ".",
-    );
-    if (input?.trim() && Number.isFinite(Number(input))) {
-      Object.assign(placed, {
-        height: Number(input),
-        height_source: "manual",
-      });
-      if (placed === draft) {
-        form.elements.height.value = placed.height;
-        showStationPosition(placed);
-      }
-      response = await send();
-    }
+  if (!input?.trim() || !Number.isFinite(Number(input))) return false;
+  site.height = Number(input);
+  site.height_source = "manual";
+  if (site === draft) {
+    form.elements.height.value = site.height;
+    showStationPosition(site);
   }
-  if (!response.ok) throw new Error(await response.text());
-  return response.json();
+  return true;
 }
 
 function selectStation(site) {
   if (placing) setPlacement(false);
-  const cached = views.get(site.name);
-  if (cached) {
-    editStatus.textContent = "";
-    displayView(cached);
-    return;
-  }
+  editStatus.textContent = "";
+  if (revisit(site.name)) return;
   return submitPlan(
     { ...currentView.event, active_station: site.name },
     "?station",
@@ -145,41 +70,19 @@ async function submitPlan(next, query = "") {
   const name = next.active_station;
   setBusy(name ? `Calculating station ${name}…` : "Calculating array…");
   highlightStation(name);
-  report.setAttribute("aria-busy", "true");
-  for (const button of report.querySelectorAll(".contact-time"))
-    button.disabled = true;
   try {
-    const result = await requestPrediction(next, query);
-    const edited = !next.prediction;
-    if (edited) views.clear();
-    displayView(result);
+    const edited = await updateReport(next, query, supplyHeight);
     if (edited) projectChanged();
     editStatus.textContent = "";
   } catch (error) {
     highlightStation(draft?.name);
-    for (const button of report.querySelectorAll(".contact-time"))
-      button.disabled = false;
     editStatus.textContent =
       "Could not update prediction. " +
       error.message +
       (draft ? " Apply to retry or cancel the edit." : "");
   } finally {
-    report.removeAttribute("aria-busy");
     setBusy();
   }
-}
-function displayView(result) {
-  currentView = result;
-  views.delete(result.active);
-  views.set(result.active, result);
-  if (views.size > 8) views.delete(views.keys().next().value);
-  title.textContent = result.title;
-  document.title = result.title + " · Limbward";
-  note.textContent = result.note;
-  navigation.innerHTML = result.navigation;
-  report.innerHTML = result.figure;
-  showPrediction(result);
-  observeTerrain();
 }
 function setBusy(message = "") {
   if (message && placing) setPlacement(false);
@@ -200,12 +103,7 @@ function setBusy(message = "") {
 async function downloadFieldSheet(site) {
   setBusy("Preparing field sheet for station " + site.name + "…");
   try {
-    const response = await fetch(location.pathname + "?field", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...currentView.event, active_station: site.name }),
-    });
-    if (!response.ok) throw new Error(await response.text());
+    const response = await postPlan("?field", currentView.event);
     download(await response.blob(), "field-sheet.html", site);
     editStatus.textContent = response.headers.get("X-Limbward-Offline-Roads")
       ? "Field sheet downloaded without offline roads."
@@ -320,7 +218,6 @@ form.onsubmit = (event) => {
 lookup.onclick = () => submitPlan(editablePlan(currentView.event), "?height");
 fieldSheet.onclick = () => downloadFieldSheet(selectedSite);
 
-observeTerrain();
 startStationView({
   select: selectStation,
   move: moveStation,

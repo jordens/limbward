@@ -10,7 +10,7 @@ export default [
     rules: { "no-unused-vars": ["error", { ignoreRestSiblings: true }] },
   },
   {
-    files: ["limbward/static/station-{editor,map,plan}.js"],
+    files: ["limbward/static/station-{editor,map,plan,report,requests}.js"],
     languageOptions: { sourceType: "module" },
   },
   {

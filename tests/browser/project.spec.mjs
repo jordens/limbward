@@ -481,15 +481,42 @@ test("station revisits reuse the report until the array changes", async ({
       [endpoint, endpoint + "?station"].includes(request.url())
     )
       posts++;
-    if (
-      request.url() === endpoint + "?terrain-map" &&
-      request.postDataJSON().active_station === "B"
-    )
-      terrainRequests++;
+  });
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(endpoint + "?terrain-map", async (route) => {
+    if (route.request().postDataJSON().active_station !== "B")
+      return route.continue();
+    terrainRequests++;
+    if (terrainRequests > 1) return route.continue();
+    await held;
+    await route.fulfill({ status: 503, body: "Terrain unavailable" });
   });
   await select("B");
   const terrain = page.locator("#lunar-terrain");
   await terrain.scrollIntoViewIfNeeded();
+  try {
+    await expect(terrain.getByRole("status")).toContainText(
+      "Drawing lunar terrain",
+    );
+    await select("A");
+    await select("B");
+    // A cached report rejoins its pending map even before scrolling back.
+    await expect(terrain.getByRole("status")).toContainText(
+      "Drawing lunar terrain",
+    );
+    expect(terrainRequests).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(terrain.getByRole("status")).toContainText(
+    "Terrain unavailable",
+  );
+  await terrain
+    .getByRole("button", { name: "Show terrain for station B" })
+    .click();
   await expect(terrain.getByRole("img").first()).toBeVisible({
     timeout: 45_000,
   });
@@ -497,7 +524,7 @@ test("station revisits reuse the report until the array changes", async ({
   await select("B");
   await terrain.scrollIntoViewIfNeeded();
   await expect(terrain.getByRole("img").first()).toBeVisible();
-  expect(terrainRequests).toBe(1);
+  expect(terrainRequests).toBe(2);
   expect(posts).toBe(1);
   await expect(page.getByText(/· Unsaved changes$/)).toHaveCount(0);
   const height = page.getByLabel(/Aperture height/);
