@@ -136,13 +136,17 @@ def station_contacts(site, epoch, fresnel_length_m):
     """Keep plot offsets for comparison and give the recording clock on selection."""
     station = StationContacts(site)
     group = station.group(fresnel_length_m)
+    window = site.get("window")
+    same_day = window is not None and all(
+        (epoch + timedelta(seconds=offset)).date() == epoch.date() for offset in window
+    )
     for row in group["rows"]:
         instant = epoch + timedelta(seconds=float(station.times[row["index"]]))
         row["utc"] = display_utc(instant, milliseconds=True)
     return render_page(
         "station-contacts.html",
         group=group,
-        epoch=display_utc(epoch),
+        epoch=display_utc(epoch, clock_only=same_day),
         notes=list(interval_notes(group["rows"])),
         extrema="penetration_m" in site or "clearance_m" in site,
     )

@@ -8,8 +8,14 @@ from limbward.contact_table import contact_table, station_contacts
 class ContactTable(unittest.TestCase):
     def test_station_clock_rolls_over_without_resetting_plot_seconds(self):
         epoch = datetime(2026, 12, 31, 23, 58, 59, 750000, tzinfo=UTC)
-        site = {"name": "B", "dark": [[0, 60.25], [61, 62]], "clipped": [True, True]}
+        site = {
+            "name": "B",
+            "window": [0, 62],
+            "dark": [[0, 60.25], [61, 62]],
+            "clipped": [True, True],
+        }
         table = ElementTree.fromstring(station_contacts(site, epoch, None))
+        self.assertEqual(table.findtext(".//strong"), "2026-12-31 23:58:59.750 UTC")
         buttons = table.findall(".//button")
         self.assertEqual([b.text for b in buttons], ["60.250", "61.000"])
         self.assertEqual(buttons[0].get("data-utc"), "R 2027-01-01 00:00:00.000 UTC")
