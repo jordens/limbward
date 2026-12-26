@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set project_actions = "Event and scouting choices" %}
 {% block title %}Scout observing sites{% endblock %}
 {% block styles %}
   {{ stylesheet("vendor/leaflet/leaflet.css") }}
@@ -16,6 +17,7 @@
   {% endwith %}
   <p>Select a stretch along the smooth-Moon graze limit. Times show closest approach (UTC).</p>
   <div id="map" aria-label="Regional graze limit"></div>
+  <span id="map-status" role="status"></span>
   <div class="controls selection">
     <p id="loc" aria-live="polite"></p>
     <button type="button" id="select-centre">Select near map centre</button>
@@ -34,10 +36,8 @@
       </select>
     </label>
     <button class="primary" disabled>Place stations and predict contacts</button>
-    <button type="button" id="save-project" disabled>{{ save_label }}</button>
-    <output aria-live="polite"></output>
+    <span class="form-error" role="alert">{{ payload.error }}</span>
   </form>
-  <output class="progress" aria-live="polite"></output>
   <script id="data" type="application/json">{{ payload | tojson }}</script>
 {% endblock %}
 {% block scripts %}

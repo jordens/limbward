@@ -110,8 +110,8 @@ async function downloadFieldSheet(site) {
     const response = await postPlan("?field", currentView.event);
     download(await response.blob(), "field-sheet.html", site);
     editStatus.textContent = response.headers.get("X-Limbward-Offline-Roads")
-      ? "Field sheet downloaded without offline roads."
-      : "Field sheet ready.";
+      ? "Field sheet download started without offline roads."
+      : "Field sheet download started.";
   } catch (error) {
     editStatus.textContent = "Could not export. " + error.message;
   } finally {

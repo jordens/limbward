@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% set project_actions = "Star and event time" %}
+{% set project_form = "new-project" %}
 {% block title %}New project{% endblock %}
 {% block styles %}
   {{ stylesheet("static/forms.css") }}
@@ -6,7 +8,7 @@
 {% block content %}
   <a class="events-link" href="/">Events</a>
   <h1>New project</h1>
-  <form data-progress="Calculating the regional graze limit…" action="/plan" method="post">
+  <form id="new-project" data-progress="Calculating the regional graze limit…" action="/plan" method="post">
     <label>
       Target
       <input id="target"
@@ -49,10 +51,9 @@
     <input type="hidden" name="plan">
     <p>
       <button class="primary">Scout observing sites</button>
-      <button value="save">{{ save_label }}</button>
+      <span class="form-error" role="alert"></span>
     </p>
   </form>
-  <output class="progress" role="status"></output>
   <script id="stars" type="application/json">{{ stars | tojson }}</script>
 {% endblock %}
 {% block scripts %}

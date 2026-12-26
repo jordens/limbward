@@ -298,10 +298,12 @@ if (eventPlan) {
       stationKml(eventPlan, stations, guide, corridor),
       "station-map.kml",
     );
-  const save = document.querySelector("#save-plan");
-  save.onclick = editable
-    ? () => saveProject(eventPlan, document.querySelector("#save-status"), save)
-    : () => downloadProject(eventPlan);
+  if (editable)
+    document.querySelector("#save-project").onclick = () =>
+      saveProject(eventPlan);
+  else
+    document.querySelector("#save-plan").onclick = () =>
+      downloadProject(eventPlan);
 }
 
 const coordinates = document.getElementById("coordinates");
@@ -427,7 +429,8 @@ function showRoadCoverage() {
       ".";
   else if (initial.road_error) coverage.textContent = initial.road_error;
   else if (!roads && editable)
-    coverage.textContent = "Export prepares offline roads for these stations.";
+    coverage.textContent =
+      "Downloading a field sheet also fetches roads for offline use.";
   else coverage.textContent = "";
 }
 

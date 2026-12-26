@@ -21,6 +21,18 @@
   <body{% if edited | default(false) %} data-edited{% endif %}>
     {% include "appearance.html" %}
     {% block content %}{% endblock %}
+    {% if not standalone %}
+      <aside class="workbench" aria-label="Current work">
+        <output class="progress" aria-live="polite"></output>
+        {% if project_actions | default(false) %}
+          <div id="project-actions">
+            <output id="save-status" data-contents="{{ project_actions }}" aria-live="polite"></output>
+            <button id="save-project" disabled
+                    {% if project_form is defined %}form="{{ project_form }}" value="save"{% else %}type="button"{% endif %}>{{ save_label }}</button>
+          </div>
+        {% endif %}
+      </aside>
+    {% endif %}
     <footer aria-label="Software credits">
       <small><a href="{{ source_url }}">{{ build_label() }}</a>{% if prediction_build | default(none) and prediction_build != build_label() %} · Prediction calculated by {{ prediction_build }}{% endif %} · {{ software_copyright }} · <a href="{{ source_url }}/blob/HEAD/NOTICE.md">Licence and credits</a></small>
     </footer>

@@ -4,7 +4,6 @@ const {
   event: campaign,
   nodes,
   half,
-  error,
 } = JSON.parse(document.querySelector("#data").textContent);
 const form = document.querySelector("#plan-stretch");
 const button = form.querySelector("button");
@@ -12,12 +11,15 @@ const terrainModel = document.querySelector("#model");
 const count = document.querySelector("#station-count");
 const saveButton = document.querySelector("#save-project");
 const map = L.map("map", { maxZoom: 22 });
-const statusOutput = document.querySelector("output");
+const mapStatus = document.querySelector("#map-status");
 const streets = streetLayer()
   .addTo(map)
+  .on("loading", () => {
+    mapStatus.textContent = "";
+  })
   .on("tileerror", () => {
-    if (!statusOutput.textContent)
-      statusOutput.textContent = "Some map tiles are unavailable.";
+    if (!mapStatus.textContent)
+      mapStatus.textContent = "Some map tiles are unavailable.";
   });
 const lights = L.tileLayer(
   "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png",
@@ -36,10 +38,10 @@ const layers = L.control
     { collapsed: matchMedia("(max-width: 48rem)").matches },
   )
   .addTo(map);
-const aerial = aerialLayer(campaign, statusOutput);
+const aerial = aerialLayer(campaign, mapStatus);
 if (aerial) layers.addBaseLayer(aerial, "Aerial imagery");
 lights.on("tileerror", () => {
-  statusOutput.textContent = "Night-light imagery is unavailable.";
+  mapStatus.textContent = "Night-light imagery is unavailable.";
 });
 L.control.scale({ imperial: false }).addTo(map);
 const points = nodes.map(([lat, lon]) =>
@@ -154,8 +156,9 @@ document.querySelector("#select-centre").onclick = () =>
   selectStretch(map.getCenter());
 function project() {
   const position = marker.getLatLng().wrap();
-  const plan = {
+  return {
     ...campaign,
+    terrain: terrainModel.value === "global" ? "ldem_16.lbl" : "auto",
     track_half_seconds: half,
     station_count: count.valueAsNumber,
     array_reference: {
@@ -164,14 +167,12 @@ function project() {
       height: campaign.reference.height,
     },
   };
-  plan.terrain = terrainModel.value === "global" ? "ldem_16.lbl" : "auto";
-  return plan;
 }
-saveButton.onclick = async (e) => {
+saveButton.onclick = async () => {
   if (form.reportValidity()) {
     form.inert = true;
     try {
-      await saveProject(project(), statusOutput, e.currentTarget);
+      await saveProject(project());
     } finally {
       form.inert = false;
     }
@@ -179,16 +180,13 @@ saveButton.onclick = async (e) => {
 };
 form.onsubmit = () => {
   form.elements.plan.value = JSON.stringify(project());
-  button.disabled = true;
+  button.disabled = saveButton.disabled = true;
   form.dataset.progress =
     terrainModel.value === "global"
       ? "Checking the global lunar elevation grid…"
       : "Checking lunar terrain coverage for the selected stretch…";
 };
-saveButton.disabled = false;
 button.disabled = false;
 window.addEventListener("pageshow", () => {
-  button.disabled = false;
-  document.querySelector(".progress").textContent = "";
-  statusOutput.textContent = error;
+  button.disabled = saveButton.disabled = false;
 });

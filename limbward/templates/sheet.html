@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set project_actions = editable and map_data and map_data.event and "Station positions and predictions" %}
 {% block title %}{{ title }}{% endblock %}
 {% block styles %}
   {{ stylesheet("vendor/leaflet/leaflet.css") }}
@@ -9,10 +10,9 @@
   <header>
     {% if editable %}<a href="/">Events</a>{% endif %}
     <h1>{{ title }}</h1>
-    {% if map_data and map_data.event %}
+    {% if standalone and map_data and map_data.event %}
       <div id="project-actions" class="controls screen-only">
         <button type="button" id="save-plan">{{ save_label }}</button>
-        <output id="save-status" aria-live="polite"></output>
       </div>
     {% endif %}
     <p>{{ view.note }}</p>

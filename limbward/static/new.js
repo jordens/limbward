@@ -5,16 +5,22 @@ const resolved = new Map(Object.entries(stars));
 const field = (id) => document.getElementById(id);
 for (const name of Object.keys(stars)) field("known").append(new Option(name));
 const form = document.querySelector("form"),
-  statusOutput = document.querySelector("output");
+  activity = document.querySelector(".progress");
+const problem = form.querySelector(".form-error");
+const saveButton = document.querySelector("#save-project");
 const inputs = [...form.querySelectorAll("input:not([type=hidden])")];
 trackProject(
   () => inputs.map((input) => input.value),
   inputs.map((input) => input.defaultValue),
 );
-form.oninput = projectChanged;
+form.oninput = () => {
+  problem.textContent = "";
+  projectChanged();
+};
 field("target").oninput = () => targetLookup(field("target").value.trim());
 form.onsubmit = async (e) => {
   e.preventDefault();
+  problem.textContent = "";
   const save = e.submitter?.value === "save";
   const target = field("target").value.trim();
   try {
@@ -27,7 +33,8 @@ form.onsubmit = async (e) => {
         "Enter both latitude and longitude, or leave both blank to find the graze.",
       );
     form.inert = true;
-    statusOutput.textContent = `Looking up ${target} in the star catalogue…`;
+    saveButton.disabled = true;
+    activity.textContent = `Looking up ${target} in the star catalogue…`;
     const star = resolved.get(target) ?? (await lookupStar(target));
     resolved.set(target, star);
     const project = {
@@ -44,7 +51,7 @@ form.onsubmit = async (e) => {
       },
     };
     if (!field("lat").value) {
-      statusOutput.textContent =
+      activity.textContent =
         "Searching for a grazing occultation within one hour of the entered time…";
       const response = await fetchWithProgress("/plan?find-stretch", {
         method: "POST",
@@ -57,7 +64,9 @@ form.onsubmit = async (e) => {
       project.epoch = stretch.epoch;
     }
     if (save) {
-      await saveProject(project, statusOutput, e.submitter);
+      activity.textContent = "";
+      await saveProject(project);
+      saveButton.disabled = false;
       form.inert = false;
     } else {
       form.elements.plan.value = JSON.stringify(project);
@@ -65,10 +74,12 @@ form.onsubmit = async (e) => {
     }
   } catch (error) {
     form.inert = false;
-    statusOutput.textContent = error.message;
+    saveButton.disabled = false;
+    activity.textContent = "";
+    problem.textContent = error.message;
   }
 };
 window.addEventListener("pageshow", () => {
   form.inert = false;
-  statusOutput.textContent = "";
+  saveButton.disabled = false;
 });

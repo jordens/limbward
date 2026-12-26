@@ -53,7 +53,7 @@ test("target and ISO UTC open Scout without coordinates", async ({ page }) => {
   await page
     .getByRole("button", { name: "Scout observing sites", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText("valid UTC date");
+  await expect(page.getByRole("alert")).toContainText("valid UTC date");
   await utc.fill("2026-12-30 02:15");
   await page
     .getByRole("button", { name: "Scout observing sites", exact: true })
@@ -69,7 +69,7 @@ test("download-only workbenches return the project to its owner", async ({
   test.skip(!process.env.LIMBWARD_DOWNLOAD_ONLY);
   await page.goto("/berlin?scout");
   await page.getByLabel("Stations", { exact: true }).fill("2");
-  const dirty = page.getByText(/Changes only in this tab.*Download/);
+  const dirty = page.getByText("Changes only in this tab");
   await expect(dirty).toBeVisible();
   await page.getByLabel("Lunar terrain").selectOption("global");
   await page
@@ -553,7 +553,9 @@ test("station revisits reuse the report until the array changes", async ({
   await expect(terrain.getByRole("img").first()).toBeVisible();
   expect(terrainRequests).toBe(2);
   expect(posts).toBe(1);
-  await expect(page.getByText(/^Changes only in this tab/)).toHaveCount(0);
+  await expect(
+    page.getByText(/^Changes only in this tab · Save to /),
+  ).toHaveCount(0);
   const height = page.getByLabel(/Aperture height/);
   await height.fill("100.026");
   await height.press("Enter");
@@ -565,11 +567,15 @@ test("station revisits reuse the report until the array changes", async ({
   await expect(
     page.locator('#coordinates [data-station="B"] [data-coordinate="height"]'),
   ).toHaveText("100.03");
-  await expect(page.getByText(/^Changes only in this tab/)).toBeVisible();
+  await expect(
+    page.getByText(/^Changes only in this tab · Save to /),
+  ).toBeVisible();
   await select("B");
   await height.fill(String(event.reference.height));
   await height.press("Enter");
-  await expect(page.getByText(/^Changes only in this tab/)).toHaveCount(0, {
+  await expect(
+    page.getByText(/^Changes only in this tab · Save to /),
+  ).toHaveCount(0, {
     timeout: 45_000,
   });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -659,7 +665,9 @@ test("a prepared prediction can update its astronomy and keep its array and camp
   await expect(page.getByLabel(/Aperture height/)).toBeVisible({
     timeout: 45_000,
   });
-  await expect(page.getByText(/^Changes only in this tab/)).toBeVisible();
+  await expect(
+    page.getByText(/^Changes only in this tab · Save to /),
+  ).toBeVisible();
   const saved = page.waitForResponse((response) =>
     response.url().endsWith("/save-project"),
   );
@@ -669,7 +677,9 @@ test("a prepared prediction can update its astronomy and keep its array and camp
   expect(project.pressure_reading).toEqual(pressure);
   expect(project.astronomy_sha256["de440s.bsp"]).toMatch(/^[a-f0-9]{64}$/);
   expect(project.iers_data_version).not.toBe("archived");
-  await expect(page.getByText(/^Changes only in this tab/)).toHaveCount(0);
+  await expect(
+    page.getByText(/^Changes only in this tab · Save to /),
+  ).toHaveCount(0);
   expect(project.stations.map((site) => site.name)).toEqual(["North"]);
   await expect(page).toHaveURL(/\/projects\//);
   const savedPath = new URL(page.url()).pathname;
@@ -695,7 +705,9 @@ test("a prepared prediction can update its astronomy and keep its array and camp
   await expect(scout.getByLabel("Stations", { exact: true })).toHaveValue("1");
   await expect(page.locator("output.progress")).toBeEmpty();
   await scout.getByLabel("Stations", { exact: true }).fill("3");
-  await expect(scout.getByText(/Changes only in this tab/)).toBeVisible();
+  await expect(
+    scout.getByText(/^Changes only in this tab · Save to /),
+  ).toBeVisible();
   const writing = scout.waitForResponse((r) =>
     r.url().endsWith("/save-project"),
   );

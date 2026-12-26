@@ -89,20 +89,47 @@ button.primary:enabled:hover {
   outline: 2px solid light-dark(#21564e, #96d8c6);
   outline-offset: 2px;
 }
-.progress {
-  position: fixed;
+.workbench {
+  position: sticky;
+  bottom: 0;
   z-index: 1100;
-  inset: auto 1rem 1rem auto;
-  box-sizing: border-box;
-  max-width: calc(100vw - 2rem);
-  pointer-events: none;
+  margin: 0.75rem 0;
+  background: light-dark(white, #171717);
+}
+:root:has(.workbench) {
+  scroll-padding-bottom: 5rem;
+}
+.workbench:has(> .progress:empty:only-child) {
+  margin: 0;
+}
+#project-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid #87958f;
+}
+#save-status,
+#map-status {
+  font-size: 0.9rem;
+}
+#project-actions[inert],
+.progress:not(:empty) + #project-actions {
+  display: none;
+}
+#save-project {
+  flex: none;
+}
+.form-error:not(:empty) {
+  display: block;
+  margin-block: 0.5rem;
+  color: light-dark(#98280c, #ffae99);
 }
 .progress:not(:empty) {
+  display: block;
   padding: 0.65rem 0.9rem;
-  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 2px 8px #0003;
-  border-radius: 0.25rem;
   background: #223b33;
   color: white;
 }
@@ -125,7 +152,7 @@ button.primary:enabled:hover {
   }
 }
 @media print {
-  .progress,
+  .workbench,
   .appearance {
     display: none;
   }

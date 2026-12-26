@@ -19,7 +19,11 @@ document.querySelector("h1").textContent = paths
   : "Published path · " + target;
 const row = document.querySelector("#row"),
   catalogue = document.querySelector("#catalogue");
-const statusOutput = document.querySelector("output");
+const problem = document.querySelector(".form-error");
+problem.closest("form").oninput = () => {
+  problem.textContent = "";
+};
+const activity = document.querySelector(".progress");
 const map = L.map("map");
 streetLayer(19).addTo(map);
 for (const [label, star] of Object.entries(solutions))
@@ -247,9 +251,9 @@ document.querySelector("#solution").onchange = async (e) => {
     addSolution(doc.inputs?.event ?? doc);
     catalogue.selectedIndex = catalogue.length - 1;
     catalogue.onchange();
-    statusOutput.textContent = "";
+    problem.textContent = "";
   } catch {
-    statusOutput.textContent =
+    problem.textContent =
       "Choose an event JSON containing the target’s catalogue solution.";
   }
 };
@@ -257,8 +261,7 @@ document.querySelector("form").onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target;
   if (!catalogue.value) {
-    statusOutput.textContent =
-      "Select the catalogue solution for " + target + ".";
+    problem.textContent = "Select the catalogue solution for " + target + ".";
     return;
   }
   const [latitude, longitude, epoch] = position;
@@ -277,7 +280,8 @@ document.querySelector("form").onsubmit = async (e) => {
   }
   form.inert = true;
   try {
-    statusOutput.textContent = `Looking up ${target} in the star catalogue…`;
+    problem.textContent = "";
+    activity.textContent = `Looking up ${target} in the star catalogue…`;
     const star =
       catalogue.value === "lookup"
         ? await lookupStar(document.querySelector("#gaia").value)
@@ -296,11 +300,11 @@ document.querySelector("form").onsubmit = async (e) => {
     form.submit();
   } catch (error) {
     form.inert = false;
-    statusOutput.textContent = error.message;
+    activity.textContent = "";
+    problem.textContent = error.message;
   }
 };
 window.addEventListener("pageshow", () => {
   const form = document.querySelector("form");
-  if (form.inert) statusOutput.textContent = "";
   form.inert = false;
 });

@@ -61,8 +61,8 @@
       <input id="gaia" placeholder="ZC, XZ, XZ80Q SAO, SAO or Gaia">
     </label> <a id="target-lookup" target="_blank" rel="noopener">Find identifiers in SIMBAD</a></div>
     <input type="hidden" name="plan"><input type="hidden" name="edited" value="1"><button class="primary">Scout this stretch</button>
+    <span class="form-error" role="alert"></span>
   </form>
-  <output class="progress" aria-live="polite"></output>
   <script id="data" type="application/json">{{ payload | tojson }}</script>
 {% endblock %}
 {% block scripts %}
