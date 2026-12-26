@@ -191,29 +191,30 @@ def validate_instrument(site):
         raise ValueError("enter a finite ellipsoidal instrument height")
 
 
-def resolve_stations(event, sites, ground, directory=None):
+def resolve_stations(event, sites, ground, directory=None, *, estimate_height=False):
     """Resolve aperture heights and select the named station or middle array entry."""
     if not 1 <= len(sites) <= 64:
         raise ValueError("select between one and 64 stations")
+    active = event.get("active_station", sites[len(sites) // 2].get("name"))
     named = {}
     for site in sites:
-        site = instrument_height(
-            site,
-            ground,
-            event["reference"]["height"],
-            event["instrument_offset_m"],
-            directory,
-        )
-        validate_instrument(site)
         name = site.get("name")
         if not isinstance(name, str) or not name.strip() or name in named:
             raise ValueError("assign each station a distinct name")
         named[name] = site
-    resolved = list(named.values())
-    name = event.get("active_station", resolved[len(resolved) // 2]["name"])
-    if name not in named:
-        raise ValueError(f"unknown active station {name!r}")
-    return resolved, named[name]
+    if active not in named:
+        raise ValueError(f"unknown active station {active!r}")
+    offset = event["instrument_offset_m"]
+    for name, site in named.items():
+        if estimate_height and name == active:
+            site = estimate_station_height(site, ground, directory, offset)
+        else:
+            site = instrument_height(
+                site, ground, event["reference"]["height"], offset, directory
+            )
+        validate_instrument(site)
+        named[name] = site
+    return list(named.values()), named[active]
 
 
 def geoid_undulation(grid, lon, lat):

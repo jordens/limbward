@@ -13,7 +13,7 @@ import rasterio
 import spiceypy as spice
 
 from .fetch import FILES
-from .geometry import LUNAR_FRAME, geodetic_coordinates
+from .geometry import LUNAR_FRAME, RAY_MODEL, geodetic_coordinates
 from .identity import generator, revision
 
 
@@ -74,6 +74,43 @@ def projection_fingerprint(event):
 def _fingerprint(inputs):
     encoded = json.dumps(inputs, sort_keys=True, allow_nan=False)
     return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def bind_prediction(campaign, event, terrain):
+    """Record the adopted inputs and their replay checks in a fresh prediction."""
+    inputs = dict(
+        event,
+        terrain_sha256=terrain.checksums,
+        terrain_error_sha256=campaign["terrain_error_sha256"],
+        iers_data_version=version("astropy-iers-data"),
+        timeline_epoch=campaign["epoch"],
+    )
+    campaign["inputs"] = {"event": inputs}
+    provenance = campaign["provenance"]
+    provenance["projection_sha256"] = projection_fingerprint(inputs)
+    provenance["replay_sha256"] = replay_fingerprint(
+        inputs, campaign["stations"], campaign["epoch"], campaign["ray_model"]
+    )
+    return inputs
+
+
+def verify_prediction(event, issued):
+    """Require the same physical inputs and numerical software to redraw issued results."""
+    anchor = event["timeline_epoch"]
+    provenance = issued["provenance"]
+    if (
+        issued["ray_model"] != RAY_MODEL
+        or issued["epoch"] != anchor
+        # A commit can change git describe without changing the source digest.
+        or dict(provenance["software"], limbward_revision=None)
+        != dict(prediction_software(), limbward_revision=None)
+        or provenance.get("projection_sha256") != projection_fingerprint(event)
+        or provenance.get("replay_sha256")
+        != replay_fingerprint(event, event["stations"], anchor, issued["ray_model"])
+    ):
+        raise ValueError(
+            "Recalculate the project to draw station details with these inputs."
+        )
 
 
 def prediction_provenance(terrain, astronomy, *, stellar_epoch_utc, used_height_errors):

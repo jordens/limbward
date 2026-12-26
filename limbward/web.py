@@ -36,7 +36,6 @@ from .report import prediction_view, render_report, render_terrain_map
 from .report_notes import elevation_credits, height_source_label
 from .roads import station_roads
 from .templating import render_page, target_heading
-from .terrain import OutsideLunarWindow
 
 routes = Blueprint("planner", __name__)
 EXAMPLE_PROJECT = Path("events/berlin.project.json")
@@ -584,17 +583,6 @@ def edit(campaign=None):
         event = request.get_json()
         if not isinstance(event, dict):
             abort(400, description="Expected a Limbward event or station project.")
-        with project_input():
-            if "station" in request.args or (
-                "field" in request.args and "prediction" in event
-            ):
-                session = bench.session
-                view = session.station_view(event)
-                if "field" in request.args:
-                    view.update(session.station_terrain_map(event))
-                    return export_sheet(view, session.data_directory)
-                return prediction_response(view)
-            event = editable_project(event)
         return update_stations(event, campaign)
     form = request.form
     g.edited = "edited" in form
@@ -634,28 +622,22 @@ def edit(campaign=None):
 
 def update_stations(event, campaign):
     session = workbench().session
-    g.event = event
+    exporting = "field" in request.args
     with project_input():
-        if "terrain-map" in request.args:
-            return render_terrain_map(session.station_terrain_map(event))
-        exporting = "field" in request.args
-        try:
+        if "station" in request.args or (exporting and "prediction" in event):
+            updated = session.station_view(event, defer_terrain_map=not exporting)
+        else:
+            event = editable_project(event)
+            g.event = event
+            if "terrain-map" in request.args:
+                return render_terrain_map(session.station_terrain_map(event))
             updated = session.predict(
                 campaign,
                 event,
                 estimate_height="height" in request.args,
+                allow_extension=not request.args,
                 defer_terrain_map=not exporting,
             )
-        except OutsideLunarWindow:
-            if request.args or "track_half_seconds" not in event:
-                raise
-            extended = session.extend_terrain(event)
-            if extended == event["terrain"]:
-                raise
-            event["terrain"] = extended
-            event.pop("terrain_sha256", None)
-            event.pop("terrain_error_sha256", None)
-            updated = session.predict(campaign, event, defer_terrain_map=True)
     if exporting:
         return export_sheet(updated, session.data_directory)
     return prediction_response(updated)

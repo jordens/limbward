@@ -275,7 +275,12 @@ class DesktopRequests(unittest.TestCase):
         )
         self.assertEqual(invalid.status_code, 400)
         self.assertEqual(invalid.mimetype, "text/plain")
-        with patch("limbward.web.update_stations", return_value="updated") as update:
+        with (
+            patch.object(
+                app.extensions["limbward"].session, "predict", create=True
+            ) as update,
+            patch("limbward.web.prediction_response", return_value="updated"),
+        ):
             event = {"title": "Portable project"}
             edited = client.post(
                 "/plan",
@@ -284,7 +289,7 @@ class DesktopRequests(unittest.TestCase):
                 json=dict(event, prediction={"provenance": "x" * 65536}),
             )
             self.assertEqual(edited.status_code, 200)
-            update.assert_called_once_with(event, None)
+            self.assertEqual(update.call_args.args, (None, event))
         with patch("limbward.web.open_event", return_value="scouting") as opened:
             plan = '{"title":"' + "x" * 510_000 + '"}'
             rescout = client.post(

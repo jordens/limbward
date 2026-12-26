@@ -41,7 +41,7 @@ from limbward.station_tracks import (
     draw_station_limb,
     matched_angle_clock,
 )
-from limbward.terrain import load_terrain
+from limbward.terrain import OutsideLunarWindow, load_terrain
 
 DATA = default_data_directory()
 
@@ -276,6 +276,50 @@ class BrightLimb(unittest.TestCase):
     "integration test requires limbward.fetch",
 )
 class StationWindows(unittest.TestCase):
+    def test_moved_station_extends_lunar_coverage_at_the_resolved_height(self):
+        event = dict(
+            json.loads(Path("events/berlin.json").read_text()),
+            terrain="ldem_16.lbl",
+            scouting={"ground": [], "surface": []},
+            sampling={"half_window": 80, "step": 1, "station_step": 0.25},
+            track_half_seconds=90,
+            stations=[{"name": "Moved", "latitude": 52.33283, "longitude": 13.17559}],
+        )
+        cropped = load_terrain(DATA / event["terrain"])
+        cropped.checksums = {"small.tif": "old"}
+        event["terrain_sha256"] = cropped.checksums
+        event["terrain_error_sha256"] = "old errors"
+        with (
+            PlanningSession(DATA) as session,
+            patch("limbward.session.resolve_terrain", return_value="small.tif"),
+            patch(
+                "limbward.session.load_terrain",
+                side_effect=[cropped, load_terrain(DATA / event["terrain"])],
+            ),
+            patch.object(cropped, "radii", side_effect=OutsideLunarWindow),
+            patch(
+                "limbward.session.extend_terrain", return_value=event["terrain"]
+            ) as extend,
+            patch(
+                "limbward.ground.lookup_surface",
+                return_value={"height": 75.2, "source": "survey"},
+            ) as lookup,
+        ):
+            with self.assertRaises(OutsideLunarWindow):
+                session.predict(None, event, project_only=True)
+            extend.assert_not_called()
+            lookup.reset_mock()
+            saved = session.predict(
+                None, event, allow_extension=True, project_only=True
+            )
+            lookup.assert_called_once()
+            extend.assert_called_once()
+            self.assertEqual(extend.call_args.args[1]["stations"][0]["height"], 76.2)
+        self.assertEqual(saved["stations"][0]["height"], 76.2)
+        self.assertNotEqual(saved["terrain_sha256"], event["terrain_sha256"])
+        self.assertIsNone(saved["terrain_error_sha256"])
+        self.assertNotIn("height", event["stations"][0])
+
     def test_explicit_batch_grid_needs_no_transect_or_remote_heights(self):
         event = dict(
             json.loads(Path("events/berlin.json").read_text()),
@@ -508,11 +552,18 @@ class StationWindows(unittest.TestCase):
                     session.station_view(selected | change)
             with self.assertRaisesRegex(ValueError, "Choose a station"):
                 session.station_view(dict(saved, active_station="missing"))
-            with patch(
-                "limbward.station_prediction.StationPass.measurements",
-                side_effect=AssertionError,
+            with (
+                patch(
+                    "limbward.station_prediction.StationPass.measurements",
+                    side_effect=AssertionError,
+                ),
+                patch("limbward.ground.ground_sample", side_effect=AssertionError),
             ):
-                detail_view = session.station_view(selected)
+                detail_view = session.station_view(selected, defer_terrain_map=False)
+            self.assertEqual(
+                detail_view["lunar_contact_positions"],
+                views[1]["lunar_contact_positions"],
+            )
             self.assertEqual(
                 detail_view["provenance"], saved["prediction"]["provenance"]
             )

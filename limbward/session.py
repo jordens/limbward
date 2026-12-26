@@ -3,7 +3,6 @@
 import json
 from contextlib import ExitStack
 from functools import cached_property
-from importlib.metadata import version
 from pathlib import Path
 
 import spiceypy as spice
@@ -14,10 +13,8 @@ from astropy.utils import iers
 from .campaign import editable_project, issued_project, sampling_settings
 from .fetch import KERNELS, astronomy_inputs, verify_astronomy
 from .frame import CampaignFrame
-from .geometry import RAY_MODEL
 from .ground import (
     deployment_rasters,
-    estimate_station_height,
     height_rasters,
     instrument_offset,
     resolve_stations,
@@ -26,16 +23,11 @@ from .ground import (
 )
 from .predict import event_corridor, predict, station_terrain_map
 from .preparation import extend_terrain, resolve_terrain, track_preview
-from .provenance import (
-    astrometric_state,
-    prediction_software,
-    projection_fingerprint,
-    replay_fingerprint,
-)
+from .provenance import astrometric_state, bind_prediction, verify_prediction
 from .station_prediction import station_epoch, station_solution
 from .stations import StationGrid, propose_array
 from .survey import search
-from .terrain import load_terrain
+from .terrain import OutsideLunarWindow, load_terrain
 
 
 def corridor_key(event, ray_model):
@@ -119,10 +111,6 @@ class PlanningSession:
             raise ValueError("This stretch is below the horizon.")
         return nodes
 
-    def extend_terrain(self, event):
-        with spice.KernelPool(self._kernels):
-            return extend_terrain(self.data_directory, event)
-
     def _lunar_terrain(self, name, checksums):
         if name != self._terrain_name:
             station_solution.cache_clear()
@@ -140,39 +128,21 @@ class PlanningSession:
             )
         return deployment_rasters(self._surveys[kind], event, kind)
 
-    def station_view(self, project):
+    def station_view(self, project, *, defer_terrain_map=True):
         """Draw a selected site's geometry with the live project's issued contact sequences."""
         event = editable_project(project)
         issued = project["prediction"]
-        anchor = event["timeline_epoch"]
-        provenance = issued["provenance"]
-        if (
-            issued["ray_model"] != RAY_MODEL
-            or issued["epoch"] != anchor
-            # Committing a project changes git describe even when the executable
-            # or Python source digest and every numerical dependency still match.
-            or dict(provenance["software"], limbward_revision=None)
-            != dict(prediction_software(), limbward_revision=None)
-            or provenance.get("projection_sha256") != projection_fingerprint(event)
-            or provenance.get("replay_sha256")
-            != replay_fingerprint(event, event["stations"], anchor, issued["ray_model"])
-        ):
-            raise ValueError(
-                "Recalculate the project to draw station details with these inputs."
-            )
+        verify_prediction(event, issued)
         verify_astronomy(event, self.astronomy)
         with spice.KernelPool(self._kernels):
             terrain = self._lunar_terrain(event["terrain"], event["terrain_sha256"])
-            sites = event["stations"]
-            active = event["active_station"]
-            ground = self._survey(event, "ground")
             view = predict(
                 CampaignFrame(event, terrain),
-                [station_aperture(s, ground) for s in sites],
-                active,
+                event["stations"],
+                event["active_station"],
                 surfaces=self._survey(event, "surface"),
                 issued=issued,
-                defer_terrain_map=True,
+                defer_terrain_map=defer_terrain_map,
             )
             view["inputs"] = {"event": event}
             view["issued_project"] = project
@@ -207,12 +177,17 @@ class PlanningSession:
         event,
         *,
         estimate_height=False,
+        allow_extension=False,
         mean_limb=False,
         grid=None,
         project_only=False,
         defer_terrain_map=False,
     ):
-        """Return a report-ready campaign, or its portable station project with project_only."""
+        """Calculate a fresh campaign or just its portable station project.
+
+        Only station edits may opt into replacing an outgrown lunar terrain crop.
+        Pinned input checks still apply before any attempt to extend coverage.
+        """
         sites = event.get("stations")
         if sites is None:
             grid = StationGrid(
@@ -236,36 +211,43 @@ class PlanningSession:
                 # Batch mean-limb placement uses only the configured local rasters.
                 directory = None if mean_limb else self.data_directory
                 sites, placement = propose_array(frame, grid, ground, directory)
-            sites, active = resolve_stations(event, sites, ground, self.data_directory)
-            if estimate_height:
-                active = estimate_station_height(
-                    active, ground, self.data_directory, event["instrument_offset_m"]
-                )
-                validate_instrument(active)
-                sites = [
-                    active if site["name"] == active["name"] else site for site in sites
-                ]
-            updated = predict(
-                frame,
-                [station_aperture(s, ground) for s in sites],
-                None if mean_limb else active["name"],
-                surfaces=surfaces,
-                placement=placement if mean_limb else None,
-                project_only=project_only,
-                defer_terrain_map=defer_terrain_map,
+            sites, active = resolve_stations(
+                event,
+                sites,
+                ground,
+                self.data_directory,
+                estimate_height=estimate_height,
             )
-            inputs = {
-                **event,
-                "terrain_sha256": terrain.checksums,
-                "terrain_error_sha256": updated["terrain_error_sha256"],
-                "iers_data_version": version("astropy-iers-data"),
-                "timeline_epoch": updated["epoch"],
-            }
-            updated["inputs"] = {"event": inputs}
-            updated["provenance"]["projection_sha256"] = projection_fingerprint(inputs)
-            updated["provenance"]["replay_sha256"] = replay_fingerprint(
-                inputs, updated["stations"], updated["epoch"], updated["ray_model"]
-            )
+            apertures = [station_aperture(s, ground) for s in sites]
+            while True:
+                try:
+                    updated = predict(
+                        frame,
+                        apertures,
+                        None if mean_limb else active["name"],
+                        surfaces=surfaces,
+                        placement=placement if mean_limb else None,
+                        project_only=project_only,
+                        defer_terrain_map=defer_terrain_map,
+                    )
+                    break
+                except OutsideLunarWindow:
+                    if not allow_extension or "track_half_seconds" not in event:
+                        raise
+                    extended = extend_terrain(
+                        self.data_directory, dict(event, stations=apertures)
+                    )
+                    if extended == name:
+                        raise
+                # Retry once, releasing the previous raster and keeping resolved heights.
+                allow_extension = False
+                del frame, terrain
+                event["terrain"] = extended
+                event.pop("terrain_sha256", None)
+                event.pop("terrain_error_sha256", None)
+                terrain = self._lunar_terrain(extended, None)
+                frame = CampaignFrame(event, terrain)
+            inputs = bind_prediction(updated, event, terrain)
             if project_only:
                 return issued_project(updated)
             updated["corridor"] = self._corridor(
