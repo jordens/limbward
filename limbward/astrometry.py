@@ -114,5 +114,5 @@ def contact_modes(time, clearance, intervals, grid, time_modes, height_modes):
                 and np.all(abs(actual - expected) <= 0.25 * abs(expected))
             )
             roots.append(perturbation if regular else None)
-        result.append([v.tolist() if v is not None else None for v in roots])
+        result.append(roots)
     return result

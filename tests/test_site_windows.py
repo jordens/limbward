@@ -1,5 +1,6 @@
 import json
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +13,7 @@ from matplotlib.markers import TICKUP
 from scipy.integrate import quad
 
 from limbward.astrometry import cut_errors
-from limbward.campaign import editable_project, issued_project
+from limbward.campaign import editable_project, issued_project, measurement_record
 from limbward.comparison import comparison_axes
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.figures import report_figure
@@ -35,7 +36,7 @@ from limbward.predict import (
 from limbward.profile import draw_terrain_profile, focus_contacts, profile_figure
 from limbward.report_notes import astrometry_notes
 from limbward.session import PlanningSession
-from limbward.station_prediction import ContactScan
+from limbward.station_prediction import ContactScan, StationTimeline
 from limbward.station_tracks import (
     contact_edge_difference_m,
     count_guide_reference,
@@ -277,6 +278,37 @@ class BrightLimb(unittest.TestCase):
     "integration test requires limbward.fetch",
 )
 class StationWindows(unittest.TestCase):
+    def test_local_flash_survives_clock_change_and_missing_height_errors(self):
+        event = json.loads(Path("events/berlin.json").read_text())
+        star = propagated_star(event["star"], Time(event["epoch"]))
+        terrain = load_terrain(DATA / "ldem_16.lbl")
+        scan = ContactScan(terrain, star, 2, 4, 1)
+        with (
+            iers.conf.set_temp("auto_download", False),
+            spice.KernelPool([str(DATA / k) for k in KERNELS]),
+        ):
+            passage = scan.at_station(event["reference"], event["epoch"])
+            time = np.arange(-2, 3, dtype=float)
+
+            def measure(distance):
+                timeline = StationTimeline.from_samples(time, distance, np.zeros(5), 1)
+                trial = replace(passage, timeline=timeline)
+                return trial.measurements(height_errors=True)
+
+            empty = measurement_record(measure(np.ones(5)), 45)
+            self.assertEqual(empty["dark"], [])
+            self.assertNotIn("contact_angle_deg", empty)
+
+            measured = measure(np.array([-2.0, -1, 1, -1, -2]))
+            record = measurement_record(measured, 45)
+            self.assertEqual(record["window"], [43, 47])
+            self.assertEqual(record["clipped"], [True, True])
+            self.assertEqual(record["dark"], [[43, 44.5], [45.5, 47]])
+            self.assertTrue(record["terrain_error_warning"])
+            self.assertEqual(record["clearance_time"], [45])
+            np.testing.assert_array_equal(measured.gaps.time, [0])
+            np.testing.assert_array_equal(measured.dips.clearance, [-2, -2])
+
     def test_cut_covariance_matches_perturbed_stellar_rays(self):
         event = json.loads(Path("events/berlin.json").read_text())
         site = location(event["reference"])
@@ -436,7 +468,7 @@ class StationWindows(unittest.TestCase):
             self.assertEqual(provenance["lunar_frame"], "MOON_ME_DE440_ME421")
             selected = dict(saved, active_station=saved["stations"][-1]["name"])
             with patch(
-                "limbward.station_prediction.ContactScan.measurements",
+                "limbward.station_prediction.StationPass.measurements",
                 side_effect=AssertionError,
             ):
                 detail_view = session.station_view(selected)

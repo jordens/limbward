@@ -10,6 +10,7 @@ from astropy.time import Time
 from astropy.utils import iers
 
 from .astrometry import cut_errors, stellar_cut
+from .campaign import measurement_record
 from .corridor import (
     closest_approach,
     ground_point,
@@ -258,7 +259,6 @@ class StationArray:
 
     def __init__(self, event, terrain):
         self.event = event
-        self.terrain = terrain
         pressure_scale = pressure_ratio(event)
         epoch = Time(event["epoch"])
         earth_orientation(
@@ -284,16 +284,15 @@ class StationArray:
             else nearest_utc_minute(origin_time)
         )
         anchor.precision = 6
-        self.star, self.epoch, self.anchor = star, epoch, anchor
+        self.epoch, self.anchor = epoch, anchor
         self.origin, self.origin_time, self.normal = origin, origin_time, normal
         self.origin_xyz = origin.itrs.cartesian.xyz.to_value(u.m)
         self.scan = ContactScan.from_sampling(
             terrain, star, event["sampling"], pressure_scale
         )
-        self.pressure_scale = pressure_scale
         self.error_hash, self.error_warning = error_hash, error_warning
         self.expected_error_hash = expected_error_hash
-        half_window = event["sampling"]["half_window"]
+        half_window = self.scan.half_window
         self.error_grid = np.linspace(
             -half_window, half_window, max(3, int(np.ceil(2 * half_window / 10)) + 1)
         )
@@ -304,8 +303,8 @@ class StationArray:
             self.epoch,
             point,
             instant + self.error_grid * u.s,
-            self.star,
-            pressure_scale=self.pressure_scale,
+            self.scan.star,
+            pressure_scale=self.scan.pressure_scale,
         )
 
     def measure(self, station, reference, ground, surfaces, issued=None):
@@ -321,13 +320,13 @@ class StationArray:
             else None
         )
         if issued is None:
-            record = aperture | self.scan.measurements(
-                passage,
-                self.error_grid,
-                modes,
-                height_errors=self.error_hash,
-                error_warning=self.error_warning,
+            measured = passage.measurements(
+                stellar=(self.error_grid, *modes) if modes is not None else None,
+                height_errors=bool(self.error_hash and not self.error_warning),
             )
+            record = aperture | measurement_record(measured, passage.shift)
+            if self.error_warning:
+                record["terrain_error_warning"] = self.error_warning
             position = passage.site.itrs.cartesian.xyz.to_value(u.m)
             record["offset"] = float((position - self.origin_xyz) @ self.normal)
         else:
@@ -336,8 +335,8 @@ class StationArray:
             record["sightline"] = sightline(
                 passage.coords,
                 passage.centre.utc.isot,
-                self.event["sampling"]["half_window"],
-                tuple(self.star),
+                self.scan.half_window,
+                self.scan.star,
                 tuple(surfaces) if record["height_source"] != "reference" else (),
             )
         return record, passage, modes
@@ -348,7 +347,7 @@ class StationArray:
             "provenance": issued["provenance"]
             if issued is not None
             else prediction_provenance(
-                self.terrain,
+                self.scan.terrain,
                 self.event.get("astronomy_sha256", {}),
                 stellar_epoch_utc=self.event["epoch"],
                 used_height_errors=self.error_hash and not self.error_warning,
@@ -372,13 +371,10 @@ def array_profile(
     issued=None,
 ):
     """Predict an array using the prepared event's sampling and campaign clock."""
-    event, terrain = array.event, array.terrain
-    sampling = event["sampling"]
-    step = sampling["step"]
-    half_window = sampling["half_window"]
-    star, pressure_scale = array.star, array.pressure_scale
+    event, scan = array.event, array.scan
+    terrain, star, pressure_scale = scan.terrain, scan.star, scan.pressure_scale
+    half_window = scan.half_window
     origin, origin_time, normal = array.origin, array.origin_time, array.normal
-    scan = array.scan
     reference_passage = None
     seed = location(event.get("array_reference", event["reference"]))
     if reference is None:
@@ -399,6 +395,7 @@ def array_profile(
     )
     circumstances.update(orientation_scales(centre, site))
     anchor = array.anchor
+    shift = (centre - anchor).to_value(u.s)
     east, north, _ = local_enu(origin)
     azimuth = np.degrees(np.arctan2(normal @ east, normal @ north)) % 360
     origin_xyz = array.origin_xyz
@@ -427,9 +424,7 @@ def array_profile(
         plane_km = np.sqrt(distance_km**2 - np.sum(projected**2, axis=1))
         angle = np.degrees(axis_angle(*depth_meridians(projected, ray, lunar_epochs)))
         angle += angle[0] % 360 - angle[0]
-        cut["axis_angle_track"] = np.column_stack(
-            (seconds + (centre - anchor).to_value(u.s), angle)
-        ).tolist()
+        cut["axis_angle_track"] = np.column_stack((seconds + shift, angle)).tolist()
         cut["height_arcsec_per_km"] = 3600 * np.degrees(
             1 / np.interp(0, seconds, plane_km)
         )
@@ -444,12 +439,12 @@ def array_profile(
                 event["observations"],
                 star,
                 terrain,
-                step,
+                event["sampling"]["step"],
                 pressure_scale=pressure_scale,
             )
         cut["crests"] = projected_crests(
             terrain,
-            seconds + (centre - anchor).to_value(u.s),
+            seconds + shift,
             projected,
             ray,
             lunar_epochs,
@@ -459,9 +454,7 @@ def array_profile(
     if reference is None:
         modes = array.stellar_modes(site, centre)
         if modes is not None:
-            cut["stellar_cut"] = stellar_cut(
-                array.error_grid, (centre - anchor).to_value(u.s), modes
-            )
+            cut["stellar_cut"] = stellar_cut(array.error_grid, shift, modes)
     if sites is None:
         grid = {"count": event.get("station_count", 5), **(grid or {})}
         offsets, placement = station_grid(profile, **grid)
@@ -501,7 +494,7 @@ def array_profile(
     if draw_crests and stations:
         map_origin = EarthLocation.from_geodetic(origin.lon, origin.lat, site.height)
         midpoint, speed = scan_clock(stations, clock_reference, normal, scan)
-        along = (profile_seconds + (centre - anchor).to_value(u.s) - midpoint) * speed
+        along = (profile_seconds + shift - midpoint) * speed
         vertices = ground_scan(
             map_origin,
             normal,
@@ -551,7 +544,7 @@ def array_profile(
         ],
         "profile": np.column_stack(
             (
-                profile_seconds + (centre - anchor).to_value(u.s),
+                profile_seconds + shift,
                 local_zero + profile * offset_scale,
             )
         ).tolist(),

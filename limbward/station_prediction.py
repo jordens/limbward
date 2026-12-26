@@ -39,18 +39,60 @@ class StationTimeline:
     clearance: np.ndarray
     depth: np.ndarray
     dark: list[list[float]]
-    sampling_comparison: dict
+    coarse_step: float
+    coarse_intervals: int
+    max_contact_shift: float | None
 
-    def visibility(self, shift):
-        """Dark intervals and window boundaries on the campaign time axis."""
-        return {
-            "window": [self.time[0] + shift, self.time[-1] + shift],
-            "sampling_sensitive": len(self.dark)
-            != self.sampling_comparison["coarse_intervals"],
-            "sampling_comparison": self.sampling_comparison,
-            "dark": [[a + shift, b + shift] for a, b in self.dark],
-            "clipped": [bool(self.clearance[0] < 0), bool(self.clearance[-1] < 0)],
-        }
+    @classmethod
+    def from_samples(cls, time, clearance, depth, subdivisions):
+        """Find intervals and compare with the coarser grid, keeping both window ends."""
+        dark = dark_intervals(time, clearance)
+        stride = max(2, subdivisions)
+        coarse = np.unique(np.r_[np.arange(0, len(time), stride), len(time) - 1])
+        coarse_dark = dark_intervals(time[coarse], clearance[coarse])
+        shift = None
+        if dark and len(dark) == len(coarse_dark):
+            shift = float(np.max(np.abs(np.subtract(dark, coarse_dark))))
+        step = time[coarse[1]] - time[0]
+        return cls(time, clearance, depth, dark, step, len(coarse_dark), shift)
+
+    @property
+    def clipped(self):
+        """Whether the first and last endpoints are window limits instead of D/R."""
+        return bool(self.clearance[0] < 0), bool(self.clearance[-1] < 0)
+
+
+@dataclass(frozen=True)
+class Extrema:
+    """Samples at local times (s), signed ray minus skyline (m) and axis angles (rad)."""
+
+    time: np.ndarray
+    clearance: np.ndarray
+    angle: np.ndarray
+
+
+@dataclass(frozen=True)
+class TerrainError:
+    """Crest height RMS (m) and timing scale (s), or the limiting turn or window."""
+
+    height: float
+    shift: float | str
+
+
+@dataclass(frozen=True)
+class StationMeasurements:
+    """Local measurements in SI. Endpoint pairs follow the timeline, including clipped ends."""
+
+    timeline: StationTimeline
+    closest_ray_height: float
+    contact_angle: np.ndarray
+    dips: Extrema
+    gaps: Extrema
+    radial_rates: list[list[float | None]]
+    fresnel: list[list[float | None]]
+    terrain_errors: list[list[TerrainError | None]] | None
+    terrain_warning: str | None
+    stellar_modes: list[list[np.ndarray | None]] | None
 
 
 @dataclass(frozen=True)
@@ -92,6 +134,7 @@ class ContactScan:
         )
         centre = Time(epoch, precision=6)
         return StationPass(
+            self,
             coords,
             EarthLocation.from_geodetic(*coords),
             centre,
@@ -99,65 +142,76 @@ class ContactScan:
             station_solution(self, coords, centre),
         )
 
-    def measurements(self, passage, error_grid, modes, *, height_errors, error_warning):
-        """Scientific results for this aperture, with times on the campaign clock."""
-        timeline = passage.timeline
-        seconds, distance, dark = timeline.time, timeline.clearance, timeline.dark
-        rates = contact_radial_rates(seconds, distance, dark)
-        peaks, gaps = interval_extrema(seconds, distance, dark)
-        result = {
-            **timeline.visibility(passage.shift),
-            "radial_rate_m_s": rates,
-            "penetration_m": (-distance[peaks]).tolist(),
-            "penetration_time": (seconds[peaks] + passage.shift).tolist(),
-            "clearance_m": distance[gaps].tolist(),
-            "clearance_time": (seconds[gaps] + passage.shift).tolist(),
-        }
-        if dark:
-            roots = np.ravel(dark)
-            samples = np.concatenate((roots, seconds[peaks], seconds[gaps]))
-            track = shadow_track(
-                passage.site,
-                passage.centre + samples * u.s,
-                self.star,
-                pressure_scale=self.pressure_scale,
-            )
-            angles = np.degrees(axis_angle(*depth_meridians(*track))) % 360
-            contacts, penetration, clearance_angles = np.split(
-                angles, [len(roots), len(roots) + len(peaks)]
-            )
-            result.update(
-                contact_angle_deg=contacts.reshape(-1, 2).tolist(),
-                penetration_angle_deg=penetration.tolist(),
-                clearance_angle_deg=clearance_angles.tolist(),
-            )
-        result["fresnel_s"] = fresnel_times(self, passage, rates)
-        result["closest_ray_height_km"] = ray_height_at_passage(
-            passage.site, passage.centre, self.star, self.pressure_scale
-        )
-        if error_warning:
-            result["terrain_error_warning"] = error_warning
-        elif height_errors:
-            try:
-                result["terrain_contact_errors"] = terrain_contact_errors(self, passage)
-            except (RasterioIOError, ValueError) as exc:
-                result["terrain_error_warning"] = str(exc)
-        if modes is not None:
-            result["stellar_contact_modes_s"] = contact_modes(
-                seconds, distance, dark, error_grid, *modes
-            )
-        return result
-
 
 @dataclass(frozen=True)
 class StationPass:
     """Station clearance samples on a local clock centred on closest approach."""
 
+    scan: ContactScan
     coords: tuple[float, float, float]
     site: EarthLocation
     centre: Time
     shift: float  # Local time zero in seconds on the campaign clock.
     timeline: StationTimeline
+
+    def measurements(self, *, stellar=None, height_errors=False) -> StationMeasurements:
+        """Measure on the local clock. Optional stellar modes are (time grid, delay, height)."""
+        timeline = self.timeline
+        time, distance, dark = timeline.time, timeline.clearance, timeline.dark
+        rates = contact_radial_rates(time, distance, dark)
+        peaks, gaps = interval_extrema(time, distance, dark)
+        roots = np.ravel(dark)
+        # One ray evaluation serves contact directions, extrema and closest approach.
+        samples = np.concatenate((roots, time[peaks], time[gaps], [0.0]))
+        instants = self.centre + samples * u.s
+        track = shadow_track(
+            self.site, instants, self.scan.star, self.scan.pressure_scale
+        )
+        radial, starward = depth_meridians(*track)
+        angles = axis_angle(radial, starward)
+        contacts, dips, clear = np.split(
+            angles[:-1], [roots.size, roots.size + peaks.size]
+        )
+        endpoints = slice(roots.size)
+        geometry = _ContactGeometry(
+            roots,
+            radial[endpoints],
+            starward[endpoints],
+            track.radius[endpoints],
+            ephemeris_time(instants[endpoints]) - track.lunar_epochs[endpoints],
+        )
+        height = np.linalg.norm(track.projected[-1]) - REFERENCE_KM
+        errors = warning = None
+        if height_errors:
+            try:
+                errors = terrain_contact_errors(self.scan.terrain, timeline, geometry)
+            except (RasterioIOError, ValueError) as exc:
+                warning = str(exc)
+        return StationMeasurements(
+            timeline=timeline,
+            closest_ray_height=height * 1000,
+            contact_angle=contacts.reshape(-1, 2),
+            dips=Extrema(time[peaks], distance[peaks], dips),
+            gaps=Extrema(time[gaps], distance[gaps], clear),
+            radial_rates=rates,
+            fresnel=fresnel_times(self.scan.terrain, timeline, geometry, rates),
+            terrain_errors=errors,
+            terrain_warning=warning,
+            stellar_modes=contact_modes(time, distance, dark, *stellar)
+            if stellar is not None
+            else None,
+        )
+
+
+@dataclass(frozen=True)
+class _ContactGeometry:
+    """Local times (s), body-fixed meridians, impact radii (m) and light times (s)."""
+
+    time: np.ndarray
+    radial: np.ndarray
+    starward: np.ndarray
+    radius: np.ndarray
+    light_time: np.ndarray
 
 
 @lru_cache(maxsize=128)
@@ -196,37 +250,22 @@ def station_solution(scan: ContactScan, coords, epoch: Time) -> StationTimeline:
     track = shadow_track(site, times, scan.star, pressure_scale=scan.pressure_scale)
     depth = np.empty_like(seconds)
     distance = sample_limb(scan.terrain, track, depth=depth).clearance
-    dark = dark_intervals(seconds, distance)
-    stride = max(2, scan.subdivisions)
-    coarse = np.unique(np.r_[np.arange(0, len(distance), stride), len(distance) - 1])
-    coarse_dark = dark_intervals(seconds[coarse], distance[coarse])
-    sampling = {
-        "coarse_step_s": float(seconds[coarse[1]] - seconds[0]),
-        "coarse_intervals": len(coarse_dark),
-    }
-    if dark and len(dark) == len(coarse_dark):
-        sampling["max_contact_shift_s"] = float(
-            np.max(np.abs(np.subtract(dark, coarse_dark)))
-        )
-    return StationTimeline(seconds, distance, depth, dark, sampling)
+    return StationTimeline.from_samples(seconds, distance, depth, scan.subdivisions)
 
 
-def terrain_contact_errors(scan, passage):
+def terrain_contact_errors(terrain, timeline, geometry):
     """Evaluate the error grid only at unclipped D/R epochs, including ridge changes between samples."""
-    timeline = passage.timeline
     time, distance, dark = timeline.time, timeline.clearance, timeline.dark
-    roots = np.asarray(dark).ravel()
+    roots = geometry.time
     indices = np.flatnonzero((roots > time[0]) & (roots < time[-1]))
     estimates = [[None, None] for _ in dark]
     if not len(indices):
         return estimates
-    track = shadow_track(
-        passage.site,
-        passage.centre + roots[indices] * u.s,
-        scan.star,
-        pressure_scale=scan.pressure_scale,
+    if terrain.error_path is None:
+        raise ValueError("This lunar terrain has no height-error grid.")
+    heights, projection = terrain.crest_errors(
+        geometry.radial[indices], geometry.starward[indices]
     )
-    heights, projection = scan.terrain.crest_errors(*depth_meridians(*track))
     for i, h, factor in zip(indices, heights, projection, strict=True):
         if np.isfinite(h) and h >= 0:
             pair, edge = divmod(int(i), 2)
@@ -235,32 +274,26 @@ def terrain_contact_errors(scan, passage):
                 if h
                 else 0.0
             )
-            estimates[pair][edge] = {"height_m": float(h), "shift_s": scale}
+            estimates[pair][edge] = TerrainError(float(h), scale)
     return estimates
 
 
-def fresnel_times(scan, passage, rates):
+def fresnel_times(terrain, timeline, geometry, rates):
     """Local straight-edge crossing times at 550 nm for isolated, regular contacts."""
-    timeline = passage.timeline
     time, distance, dark = timeline.time, timeline.clearance, timeline.dark
-    roots = np.ravel(dark)
+    roots = geometry.time
     result = [[None, None] for _ in dark]
     indices = np.flatnonzero([v is not None for pair in rates for v in pair])
     if not len(indices):
         return result
-    instants = passage.centre + roots[indices] * u.s
-    p, ray, lunar_epochs = shadow_track(
-        passage.site, instants, scan.star, pressure_scale=scan.pressure_scale
-    )
-    radial, direction = depth_meridians(p, ray, lunar_epochs)
+    radial, direction = geometry.radial[indices], geometry.starward[indices]
     tangent = np.cross(direction, radial)
-    receive = ephemeris_time(instants)
-    length = fresnel_length(receive - lunar_epochs)
-    delta = (length / (1000 * np.linalg.norm(p, axis=1)))[:, None]
+    length = fresnel_length(geometry.light_time[indices])
+    delta = (length / geometry.radius[indices])[:, None]
     # Sample both sides of the limb on the optical length scale.
     try:
         edges = [
-            scan.terrain.radii(
+            terrain.radii(
                 np.cos(k * delta) * radial + np.sin(k * delta) * tangent, direction
             )
             for k in (-1, 0, 1)
