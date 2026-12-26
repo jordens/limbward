@@ -458,9 +458,7 @@ def open_event(document, campaign=None):
         if "prediction" in project:
             # Opening a saved file must not start a kernel download.
             session = workbench().session
-            if not g.get("binding", {}).get("version") or not all(
-                (session.data_directory / name).is_file() for name in KERNELS
-            ):
+            if not all((session.data_directory / name).is_file() for name in KERNELS):
                 return saved_prediction(project, event)
             try:
                 updated = session.station_view(project)

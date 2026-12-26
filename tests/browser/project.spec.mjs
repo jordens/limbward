@@ -85,6 +85,20 @@ test("download-only workbenches return the project to its owner", async ({
   expect(download.suggestedFilename()).toMatch(/\.project\.json$/);
   const project = JSON.parse(await readFile(await download.path(), "utf8"));
   await expect(dirty).toHaveCount(0);
+  await page.goto("/");
+  await page
+    .getByLabel("Open a project or published prediction")
+    .setInputFiles(await download.path());
+  await expect(page.locator("#prediction-credit")).toContainText(
+    project.prediction.provenance.computed_utc,
+    { timeout: 45_000 },
+  );
+  await expect(
+    page.getByRole("button", {
+      name: "Download field sheet for station " + project.active_station,
+    }),
+  ).toBeEnabled();
+  await expect(dirty).toHaveCount(0);
   const height = page.getByLabel(/Aperture height/);
   await height.fill(String(Number(await height.inputValue()) + 1));
   await page.getByRole("button", { name: "Apply", exact: true }).click();
