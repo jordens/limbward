@@ -1,41 +1,58 @@
 """Choose an observing array and project its offsets onto geographic station positions."""
 
+from dataclasses import dataclass
+
 import numpy as np
-from astropy.time import Time
 
 from .campaign import station_code
-from .corridor import mean_limit
-from .geometry import (
-    geodetic_coordinates,
-    ground_point,
-    location,
-    pressure_ratio,
-    propagated_star,
-)
-from .ground import instrument_height, instrument_offset
-from .station_prediction import ContactScan, closest_ray_height
+from .geometry import geodetic_coordinates, ground_point
+from .ground import instrument_height
+from .station_prediction import closest_ray_height
 from .transect import interesting_span
 
 
-def station_grid(profile, count, centre=None, spacing=None, minimum=None):
-    if count < 1 or (spacing is not None and spacing <= 0):
-        raise ValueError("station count and spacing must be positive")
-    if centre is None or spacing is None:
-        low, high, crossings = interesting_span(profile, minimum)
-        if centre is None:
-            centre = (low + high) / 2
-        if spacing is None:
-            spacing = (high - low) / count
-        rule = f"Widest band with at least {crossings} nominal crossings: {low:.0f} to {high:.0f} m."
-    else:
-        rule = "Observer-selected centre and spacing."
-    offsets = centre + spacing * (np.arange(count) - (count - 1) / 2)
-    return offsets, rule
+@dataclass(frozen=True)
+class StationGrid:
+    count: int
+    centre: float | None = None
+    spacing: float | None = None
+    minimum: int | None = None
+
+    def __post_init__(self):
+        if type(self.count) is not int or not 1 <= self.count <= 64:
+            raise ValueError("station_count must be an integer between one and 64")
+        if self.spacing is not None and not (0 < self.spacing < np.inf):
+            raise ValueError("station spacing must be positive and finite")
+        if self.centre is not None and not np.isfinite(self.centre):
+            raise ValueError("station centre must be finite")
+
+    @property
+    def automatic(self):
+        return self.centre is None or self.spacing is None
+
+    def offsets(self, profile=None):
+        centre, spacing = self.centre, self.spacing
+        if self.automatic:
+            low, high, crossings = interesting_span(profile, self.minimum)
+            if centre is None:
+                centre = (low + high) / 2
+            if spacing is None:
+                spacing = (high - low) / self.count
+            rule = f"Widest band with at least {crossings} nominal crossings: {low:.0f} to {high:.0f} m."
+        else:
+            rule = "Observer-selected centre and spacing."
+        offsets = centre + spacing * (np.arange(self.count) - (self.count - 1) / 2)
+        return offsets, rule
 
 
-def array_sites(site, axis, offsets, event, ground, star, directory=None):
+def propose_array(frame, grid, directory=None):
+    """Place and name apertures outermost first on the adopted mean-limb transect."""
+    event, scan = frame.event, frame.scan
+    offsets, placement = grid.offsets(
+        frame.mean_profile.offset if grid.automatic else None
+    )
+    site, axis, _ = frame.placement_axis
     sites = []
-    pressure = pressure_ratio(event)
     for offset in offsets:
         point = ground_point(site, axis, offset)
         station = {
@@ -45,40 +62,21 @@ def array_sites(site, axis, offsets, event, ground, star, directory=None):
         sites.append(
             instrument_height(
                 station,
-                ground,
+                frame.ground,
                 event["reference"]["height"],
-                instrument_offset(event),
+                event["instrument_offset_m"],
                 directory,
             )
         )
     sites.sort(
         key=lambda s: closest_ray_height(
             geodetic_coordinates(s),
-            tuple(star),
+            scan.star,
             event["epoch"],
-            pressure,
+            scan.pressure_scale,
         ),
         reverse=True,
     )
     for i, station in enumerate(sites):
         station["name"] = station_code(i)
-    return sites
-
-
-def propose_array(event, terrain, ground, settings, directory=None):
-    """Space the initial pins across the reference transect's multi-contact band."""
-    epoch = Time(event["epoch"])
-    star = propagated_star(event["star"], epoch)
-    pressure = pressure_ratio(event)
-    site, centre, axis = mean_limit(
-        location(event.get("array_reference", event["reference"])),
-        epoch,
-        star,
-        pressure_scale=pressure,
-    )
-    scan = ContactScan.from_sampling(terrain, star, settings, pressure)
-    transect = scan.transect(site, axis, centre)
-    offsets, _ = station_grid(
-        transect.profile(terrain).offset, event.get("station_count", 5)
-    )
-    return array_sites(site, axis, offsets, event, ground, star, directory)
+    return sites, placement

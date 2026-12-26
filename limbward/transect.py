@@ -5,6 +5,8 @@ from itertools import pairwise
 
 import numpy as np
 from astropy import units as u
+from astropy.coordinates import EarthLocation
+from astropy.time import Time
 
 from .geometry import RayTrack, ground_point, shadow_track, unit
 from .shadow import axis_angle, depth_meridians, sample_limb
@@ -29,6 +31,9 @@ class Transect:
     gradient (s/m) follows the same lunar meridian where the scan is invertible.
     """
 
+    site: EarthLocation
+    centre: Time
+    axis: np.ndarray
     time: np.ndarray
     track: RayTrack
     angle: np.ndarray
@@ -74,7 +79,7 @@ def transect_geometry(site, axis, centre, seconds, star, pressure_scale) -> Tran
         if np.all(matched_scale >= 0.1):
             scale = matched_scale
             delay = time_shift / 1000
-    return Transect(seconds, track, angle, scale, delay)
+    return Transect(site, centre, axis, seconds, track, angle, scale, delay)
 
 
 def crossing_bands(profile):

@@ -22,18 +22,11 @@ from .ground import (
     resolve_stations,
     validate_instrument,
 )
-from .predict import (
-    StationArray,
-    array_profile,
-    event_corridor,
-    forecast,
-    predict,
-    station_terrain_map,
-)
+from .predict import CampaignFrame, event_corridor, station_terrain_map
 from .preparation import extend_terrain, resolve_terrain, track_preview
 from .provenance import astrometric_state, prediction_software, replay_fingerprint
 from .station_prediction import station_epoch, station_solution
-from .stations import propose_array
+from .stations import StationGrid, propose_array
 from .survey import search
 from .terrain import load_terrain
 
@@ -162,21 +155,15 @@ class PlanningSession:
         verify_astronomy(event, self.astronomy)
         with spice.KernelPool(self._kernels):
             terrain = self._lunar_terrain(event["terrain"], event["terrain_sha256"])
-            array = StationArray(event, terrain)
             sites = event["stations"]
-            reference = next(
-                (s for s in sites if s["name"] == event["active_station"]), None
+            active = event["active_station"]
+            frame = CampaignFrame(
+                event,
+                terrain,
+                self._survey(event, "ground"),
+                self._survey(event, "surface"),
             )
-            if reference is None:
-                raise ValueError("Choose a station in the issued array.")
-            view = array_profile(
-                array,
-                reference=reference,
-                sites=sites,
-                ground=self._survey(event, "ground"),
-                surfaces=self._survey(event, "surface"),
-                issued=issued,
-            )
+            view = frame.predict(sites, active, issued=issued, defer_terrain_map=True)
             view["inputs"] = {"event": event}
             view["issued_project"] = project
             view["corridor"] = self._corridor(
@@ -216,10 +203,11 @@ class PlanningSession:
         defer_terrain_map=False,
     ):
         """Return a report-ready campaign, or its portable station project with project_only."""
-        if "stations" not in event and not mean_limb:
-            count = event.get("station_count", 5)
-            if type(count) is not int or not 1 <= count <= 64:
-                raise ValueError("station_count must be an integer between one and 64")
+        sites = event.get("stations")
+        if sites is None:
+            grid = StationGrid(
+                **{"count": event.get("station_count", 5), **(grid or {})}
+            )
         event = dict(event, instrument_offset_m=instrument_offset(event))
         verify_astronomy(event, self.astronomy)
         with spice.KernelPool(self._kernels):
@@ -232,16 +220,13 @@ class PlanningSession:
             event["sampling"] = settings
             ground = self._survey(event, "ground")
             surfaces = self._survey(event, "surface")
-            sites = event.get("stations")
-            if sites is None and not mean_limb:
-                sites = propose_array(
-                    event, terrain, ground, settings, self.data_directory
-                )
-            active = None
-            if sites is not None:
-                sites, active = resolve_stations(
-                    event, sites, ground, self.data_directory
-                )
+            frame = CampaignFrame(event, terrain, ground, surfaces)
+            placement = None
+            if sites is None:
+                # Batch mean-limb placement uses only the configured local rasters.
+                directory = None if mean_limb else self.data_directory
+                sites, placement = propose_array(frame, grid, directory)
+            sites, active = resolve_stations(event, sites, ground, self.data_directory)
             if estimate_height:
                 active = estimate_station_height(
                     active, ground, self.data_directory, event["instrument_offset_m"]
@@ -250,23 +235,13 @@ class PlanningSession:
                 sites = [
                     active if site["name"] == active["name"] else site for site in sites
                 ]
-            reference = None if mean_limb else active
-            if project_only and sites is not None:
-                array = StationArray(event, terrain)
-                stations = array.stations(sites, ground, reference)
-                updated = array.product(stations, reference, surfaces)
-            else:
-                calculate = forecast if defer_terrain_map else predict
-                updated = calculate(
-                    event,
-                    terrain,
-                    reference=reference,
-                    ground=ground,
-                    surfaces=surfaces,
-                    sites=sites,
-                    draw_crests=not project_only,
-                    grid=grid,
-                )
+            updated = frame.predict(
+                sites,
+                None if mean_limb else active["name"],
+                placement=placement if mean_limb else None,
+                project_only=project_only,
+                defer_terrain_map=defer_terrain_map,
+            )
             inputs = {
                 **event,
                 "terrain_sha256": terrain.checksums,

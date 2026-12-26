@@ -29,10 +29,10 @@ from limbward.geometry import (
 )
 from limbward.observations import observed_profiles
 from limbward.predict import (
+    CampaignFrame,
     earth_orientation,
     nearest_utc_minute,
     orientation_scales,
-    predict,
 )
 from limbward.profile import draw_terrain_profile, focus_contacts, profile_figure
 from limbward.report_notes import astrometry_notes
@@ -279,6 +279,35 @@ class BrightLimb(unittest.TestCase):
     "integration test requires limbward.fetch",
 )
 class StationWindows(unittest.TestCase):
+    def test_explicit_batch_grid_needs_no_transect_or_remote_heights(self):
+        event = dict(
+            json.loads(Path("events/berlin.json").read_text()),
+            terrain="ldem_16.lbl",
+            scouting={"ground": [], "surface": []},
+            sampling={"half_window": 80, "step": 1, "station_step": 0.25},
+        )
+        with (
+            PlanningSession(DATA) as session,
+            patch.object(ContactScan, "transect", side_effect=AssertionError),
+            patch("limbward.ground.lookup_surface", side_effect=AssertionError),
+        ):
+            with self.assertRaisesRegex(ValueError, "station_count"):
+                session.predict(None, event, grid={"count": 65})
+            project = session.predict(
+                None,
+                event,
+                mean_limb=True,
+                project_only=True,
+                grid={"count": 3, "centre": 140, "spacing": 150},
+            )
+        sites = project["stations"]
+        self.assertEqual([s["name"] for s in sites], ["A", "B", "C"])
+        self.assertTrue(all(s["height_source"] == "reference" for s in sites))
+        results = project["prediction"]["stations"]
+        np.testing.assert_allclose(
+            [results[s["name"]]["offset"] for s in sites], [290, 140, -10], atol=0.01
+        )
+
     def test_local_flash_survives_clock_change_and_missing_height_errors(self):
         event = json.loads(Path("events/berlin.json").read_text())
         star = propagated_star(event["star"], Time(event["epoch"]))
@@ -373,19 +402,19 @@ class StationWindows(unittest.TestCase):
             spice.KernelPool([str(DATA / k) for k in KERNELS]),
         ):
             views = [
-                predict(
+                CampaignFrame(
                     dict(event, timeline_epoch=event["epoch"])
                     if active is sites[0]
                     else event,
                     terrain,
-                    reference=active,
-                    sites=sites,
-                )
+                ).predict(sites, active["name"])
                 for active in sites
             ]
             nearby = dict(sites[0], name="Ground", height=0, height_source="manual")
             nearby.pop("mapped_surface")
-            local = predict(event, terrain, reference=nearby, sites=[sites[0], nearby])
+            local = CampaignFrame(event, terrain).predict(
+                [sites[0], nearby], nearby["name"]
+            )
             self.assertEqual(local["map_scan"]["height_m"], nearby["height"])
             # The independent station clock must recover the plotted UTCs.
             view = views[0]

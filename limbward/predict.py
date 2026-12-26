@@ -7,11 +7,10 @@ from functools import cached_property
 import numpy as np
 import spiceypy as spice
 from astropy import units as u
-from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from astropy.utils import iers
 
-from .astrometry import CatalogueErrors
+from .astrometry import CatalogueErrors, StellarModes
 from .campaign import measurement_record, stellar_cut
 from .corridor import mean_limit, planning_corridor
 from .crests import projected_crests
@@ -36,13 +35,12 @@ from .geometry import (
 )
 from .ground import station_aperture
 from .lighting import skyline_illumination
-from .map_scan import ground_scan, scan_clock
+from .map_scan import ground_scan
 from .observations import observed_profiles
 from .provenance import prediction_provenance
 from .shadow import axis_angle, depth_meridians
 from .sightline import sightline
 from .station_prediction import ContactScan, StationPass
-from .stations import array_sites, station_grid
 from .transect import crossing_bands
 
 
@@ -138,15 +136,16 @@ def nearest_utc_minute(instant):
     return start if utc.second < length / 2 else end
 
 
-def reference_meridians(origin, origin_time, star):
+def reference_basis(origin, origin_time, star):
     """Orient the lunar map at closest approach to the campaign's WGS84 origin."""
-    return depth_meridians(
+    radial, rays = depth_meridians(
         *shadow_track(origin, origin_time + np.arange(-1, 2) * u.s, star)
     )
+    return np.stack((radial[1], scan_tangent(radial, rays), rays[1]))
 
 
-def campaign_axes(origin, origin_time, star):
-    ref_radial, _ = reference_meridians(origin, origin_time, star)
+def campaign_axes(origin, origin_time, star, basis):
+    ref_radial = basis[0]
     receive = ephemeris_time(origin_time)
     earth, _ = spice.spkpos("EARTH", receive, "J2000", "NONE", "SSB")
     site_offset, _ = origin.get_gcrs_posvel(origin_time)
@@ -157,16 +156,20 @@ def campaign_axes(origin, origin_time, star):
         "star_radec_deg": np.degrees([ra, dec]).tolist(),
         "star_altaz_deg": [sky.alt.deg, sky.az.deg],
         "lunar_origin_deg": [
-            float(np.degrees(np.arcsin(ref_radial[1, 2]))),
-            float(np.degrees(np.arctan2(ref_radial[1, 1], ref_radial[1, 0]))),
+            float(np.degrees(np.arcsin(ref_radial[2]))),
+            float(np.degrees(np.arctan2(ref_radial[1], ref_radial[0]))),
         ],
     }
 
 
-def station_terrain_map(event, terrain):
-    """Illustrate the issued aperture on its campaign clock, independent of other sites."""
+def render_station_map(passage, basis, shift):
     from .lunar_map import lunar_map, project_limb
 
+    return lunar_map(passage.scan.terrain, project_limb(passage, basis, shift))
+
+
+def station_terrain_map(event, terrain):
+    """Illustrate the issued aperture on its campaign clock, independent of other sites."""
     station = next(
         (s for s in event["stations"] if s["name"] == event["active_station"]), None
     )
@@ -176,14 +179,13 @@ def station_terrain_map(event, terrain):
     star = propagated_star(event["star"], epoch)
     seed = location(event.get("array_reference", event["reference"]))
     origin, instant, _ = mean_limit(seed, epoch, star)
-    radial, rays = reference_meridians(origin, instant, star)
-    basis = np.stack((radial[1], scan_tangent(radial, rays), rays[1]))
+    basis = reference_basis(origin, instant, star)
     scan = ContactScan.from_sampling(
         terrain, star, event["sampling"], pressure_ratio(event)
     )
     passage = scan.at_station(station, event["epoch"])
     shift = (passage.centre - Time(event["timeline_epoch"])).to_value(u.s)
-    return lunar_map(terrain, project_limb(passage, basis, shift))
+    return render_station_map(passage, basis, shift)
 
 
 def synoptic_tracks(stations, active, mean_angle):
@@ -236,50 +238,46 @@ def synoptic_tracks(stations, active, mean_angle):
     }
 
 
-@dataclass
-class PreparedStation:
-    """Share one aperture's geometry between prediction and plotting within a run."""
+@dataclass(frozen=True)
+class Station:
+    """An aperture and its passage on the shared campaign clock."""
 
-    array: "StationArray"
     aperture: dict
+    passage: StationPass
+    shift: float
+    modes: StellarModes | None
 
-    @cached_property
-    def passage(self) -> StationPass:
-        return self.array.scan.at_station(self.aperture, self.array.event["epoch"])
+    @property
+    def contacts(self):
+        """Unclipped contact times on the campaign clock."""
+        curve = self.passage.curve
+        return curve.endpoints[curve.contacts] + self.shift
 
-    @cached_property
-    def shift(self):
-        """Local closest approach in seconds on the campaign clock."""
-        return (self.passage.centre - self.array.anchor).to_value(u.s)
-
-    @cached_property
-    def modes(self):
-        return self.array.stellar_modes(self.passage.site, self.passage.centre)
-
-    def predict(self):
-        """Contact measurements and ground offset on the shared campaign axes."""
-        array = self.array
-        measured = self.passage.measurements(
-            stellar=self.modes,
-            height_errors=bool(array.error_hash and not array.error_warning),
+    def profile(self):
+        """Project the solved clearance on this aperture's local ground axis."""
+        passage = self.passage
+        scan = passage.scan
+        axis = ground_transect(
+            passage.site,
+            passage.centre.reshape(1),
+            scan.star,
+            pressure_scale=scan.pressure_scale,
         )
-        record = measurement_record(measured, self.shift)
-        if array.error_warning:
-            record["terrain_error_warning"] = array.error_warning
-        record["offset"] = float(array.displacement(self.passage.site) @ array.normal)
-        return record
+        transect = scan.transect(passage.site, axis, passage.centre)
+        curve = passage.curve
+        return transect, transect.project(curve.time, curve.value, passage.depth)
 
 
-class StationArray:
+class CampaignFrame:
     """Shared campaign frame, uncertainty inputs and aperture measurements."""
 
-    def __init__(self, event, terrain):
+    def __init__(self, event, terrain, ground=(), surfaces=()):
+        self.ground, self.surfaces = ground, surfaces
         self.event = event
         pressure_scale = pressure_ratio(event)
         epoch = Time(event["epoch"])
-        earth_orientation(
-            epoch
-        )  # Reject an out-of-range search before solving the limit.
+        # Reject an out-of-range search before solving the limit.
+        earth_orientation(epoch)
         error_hash = None
         error_warning = None
         try:
@@ -306,9 +304,36 @@ class StationArray:
         self.scan = ContactScan.from_sampling(
             terrain, star, event["sampling"], pressure_scale
         )
-        self.error_hash, self.error_warning = error_hash, error_warning
+        self.use_height_errors = bool(error_hash and not error_warning)
+        self.error_warning = error_warning
         self.expected_error_hash = expected_error_hash
         self.catalogue_errors = CatalogueErrors.from_catalogue(event["star"], epoch)
+
+    @cached_property
+    def basis(self):
+        return reference_basis(self.origin, self.origin_time, self.scan.star)
+
+    @cached_property
+    def placement_axis(self):
+        """Use measured air for placement while the campaign origin stays fixed."""
+        site, centre, axis = self.origin, self.origin_time, self.normal
+        if self.scan.pressure_scale != 1:
+            seed = location(self.event.get("array_reference", self.event["reference"]))
+            site, centre, axis = mean_limit(
+                seed,
+                self.epoch,
+                self.scan.star,
+                pressure_scale=self.scan.pressure_scale,
+            )
+        return site, axis, centre
+
+    @cached_property
+    def mean_transect(self):
+        return self.scan.transect(*self.placement_axis)
+
+    @cached_property
+    def mean_profile(self):
+        return self.mean_transect.profile(self.scan.terrain, with_depth=True)
 
     def displacement(self, site):
         """ITRS displacement from the campaign origin in metres."""
@@ -325,37 +350,63 @@ class StationArray:
             pressure_scale=self.scan.pressure_scale,
         )
 
-    def stations(self, sites, ground, reference):
-        default_source = (
-            "manual" if reference or self.event.get("stations") else "reference"
+    def measure(self, station):
+        """Issue local contact measurements on the campaign clock and ground axis."""
+        measured = station.passage.measurements(
+            stellar=station.modes, height_errors=self.use_height_errors
         )
-        return {
-            site["name"]: PreparedStation(
-                self, station_aperture(site, ground, default_source)
-            )
-            for site in sites
-        }
+        record = measurement_record(measured, station.shift)
+        if self.error_warning:
+            record["terrain_error_warning"] = self.error_warning
+        record["offset"] = float(self.displacement(station.passage.site) @ self.normal)
+        return record
 
-    def product(self, stations, reference, surfaces, issued=None):
-        """Assemble fresh or issued sequences with sightlines for the requested view."""
-        active = reference["name"] if reference else None
+    def predict(
+        self,
+        sites,
+        active=None,
+        *,
+        issued=None,
+        placement=None,
+        project_only=False,
+        defer_terrain_map=False,
+    ):
+        """Use resolved apertures for an issued project or a report at the selected site."""
+        if (issued is not None or active is not None) and not any(
+            site["name"] == active for site in sites
+        ):
+            raise ValueError("Choose a station in the issued array.")
+        stations = {}
         records = []
-        for name, station in stations.items():
-            result = (
-                issued["stations"][name] if issued is not None else station.predict()
+        for site in sites:
+            name = site["name"]
+            aperture = station_aperture(site, self.ground)
+            passage = self.scan.at_station(aperture, self.event["epoch"])
+            shift = (passage.centre - self.anchor).to_value(u.s)
+            modes = (
+                self.stellar_modes(passage.site, passage.centre)
+                if issued is None or name == active
+                else None
             )
-            record = station.aperture | result
+            station = stations[name] = Station(aperture, passage, shift, modes)
+            result = (
+                issued["stations"][name]
+                if issued is not None
+                else self.measure(station)
+            )
+            record = aperture | result
             if active is None or name == active:
-                passage = station.passage
                 record["sightline"] = sightline(
                     passage.coords,
                     passage.centre.utc.isot,
                     self.scan.half_window,
                     self.scan.star,
-                    tuple(surfaces) if record["height_source"] != "reference" else (),
+                    tuple(self.surfaces)
+                    if record["height_source"] != "reference"
+                    else (),
                 )
             records.append(record)
-        return {
+        product = {
             "ray_model": RAY_MODEL,
             "provenance": issued["provenance"]
             if issued is not None
@@ -363,7 +414,7 @@ class StationArray:
                 self.scan.terrain,
                 self.event.get("astronomy_sha256", {}),
                 stellar_epoch_utc=self.event["epoch"],
-                used_height_errors=self.error_hash and not self.error_warning,
+                used_height_errors=self.use_height_errors,
             ),
             "terrain_error_sha256": self.expected_error_hash,
             "epoch": self.anchor.utc.isot + "Z",
@@ -371,162 +422,27 @@ class StationArray:
             "active_station": active,
         }
 
+        if project_only:
+            return product
+        product.update(array_profile(self, stations, active, placement))
+        if active is not None and not defer_terrain_map:
+            selected = stations[active]
+            product.update(
+                render_station_map(selected.passage, self.basis, selected.shift)
+            )
+        return product
 
-def array_profile(
-    array,
-    *,
-    grid=None,
-    reference=None,
-    sites=None,
-    ground=(),
-    surfaces=(),
-    draw_crests=True,
-    issued=None,
-):
-    """Predict an array using the prepared event's sampling and campaign clock."""
-    event, scan = array.event, array.scan
-    terrain, star, pressure_scale = scan.terrain, scan.star, scan.pressure_scale
-    half_window = scan.half_window
-    origin, origin_time, normal = array.origin, array.origin_time, array.normal
-    stations = array.stations(sites, ground, reference) if sites is not None else None
-    selected = None
-    if reference is None:
-        seed = location(event.get("array_reference", event["reference"]))
-        site, centre, axis = (
-            (origin, origin_time, normal)
-            if pressure_scale == 1
-            else mean_limit(seed, array.epoch, star, pressure_scale=pressure_scale)
-        )
-    else:
-        selected = (
-            stations[reference["name"]]
-            if stations is not None
-            else PreparedStation(array, reference)
-        )
-        site, centre = selected.passage.site, selected.passage.centre
-        axis = ground_transect(
-            site, centre.reshape(1), star, pressure_scale=pressure_scale
-        )
-    centre.precision = 6
-    circumstances = observing_circumstances(
-        site, centre, star, event["star"], pressure_scale=pressure_scale
-    )
-    circumstances.update(orientation_scales(centre, site))
-    anchor = array.anchor
-    shift = selected.shift if selected else (centre - anchor).to_value(u.s)
+
+def ground_projection(array, stations, transect, profile, selected):
+    """Express a local profile in campaign offsets and geographic coordinates."""
+    site, centre, axis = transect.site, transect.centre, transect.axis
+    shift = selected.shift if selected else (centre - array.anchor).to_value(u.s)
+    origin, normal = array.origin, array.normal
     east, north, _ = local_enu(origin)
     azimuth = np.degrees(np.arctan2(normal @ east, normal @ north)) % 360
     local_zero = array.displacement(site) @ normal
     offset_scale = axis @ normal
-    transect = scan.transect(site, axis, centre)
-    seconds = transect.time
-    if selected:
-        curve = selected.passage.curve
-        profile = transect.project(curve.time, curve.value, selected.passage.depth)
-    else:
-        profile = transect.profile(terrain, with_depth=True)
-    sphere_height = REFERENCE_KM - np.linalg.norm(transect.track.projected, axis=1)
-    terrain_height = profile.relief - 1000 * np.interp(
-        profile.time, seconds, sphere_height
-    )
-    circumstances["skyline_above_sphere_m"] = [
-        terrain_height.min(),
-        terrain_height.max(),
-    ]
-    if stations is None:
-        grid = {"count": event.get("station_count", 5), **(grid or {})}
-        offsets, placement = station_grid(profile.offset, **grid)
-        sites = array_sites(site, axis, offsets, event, ground, star)
-        stations = array.stations(sites, ground, reference)
-    else:
-        placement = "Station timelines use the selected instrument coordinates and ellipsoidal heights."
-    product = array.product(stations, reference, surfaces, issued)
-
-    cut = campaign_axes(origin, origin_time, star)
-    modes = selected.modes if selected else array.stellar_modes(site, centre)
-    if modes is not None:
-        cut["stellar_cut"] = stellar_cut(modes, shift)
-    if draw_crests:
-        stride = scan.subdivisions if selected else 1
-        receive = ephemeris_time(centre + seconds * u.s)
-        distance_km = spice.clight() * (receive - transect.track.lunar_epochs)
-        plane_km = np.sqrt(distance_km**2 - np.sum(transect.track.projected**2, axis=1))
-        angle = np.degrees(transect.angle)
-        angle += angle[0] % 360 - angle[0]
-        cut["axis_angle_track"] = np.column_stack((seconds + shift, angle)).tolist()
-        cut["height_arcsec_per_km"] = 3600 * np.degrees(
-            1 / np.interp(0, seconds, plane_km)
-        )
-        cut["profile_reference_distance_km"] = PROFILE_REFERENCE_DISTANCE_KM
-        circumstances["skyline_sun_range_deg"], cut["skyline_sunlight"] = (
-            skyline_illumination(
-                terrain,
-                *transect.track,
-                profile.relief[::stride],
-                profile.depth[::stride],
-            )
-        )
-        if event.get("observations"):
-            cut["observed_profiles"] = observed_profiles(
-                event["observations"],
-                star,
-                terrain,
-                event["sampling"]["step"],
-                pressure_scale=pressure_scale,
-            )
-        cut["crests"] = projected_crests(
-            terrain,
-            seconds + shift,
-            *transect.track,
-            profile.relief,
-            prominence=event.get("crest_prominence_m"),
-        )
-        active = product["active_station"]
-        if active in stations:
-            cut["lunar_map_epoch"] = anchor.utc.isot + "Z"
-            if len(stations) > 1:
-                cut.update(synoptic_tracks(stations, active, angle.mean()))
-        clock_station = min(
-            stations.values(),
-            key=lambda s: np.linalg.norm(array.displacement(s.passage.site)),
-        )
-        map_origin = EarthLocation.from_geodetic(origin.lon, origin.lat, site.height)
-        midpoint, speed = scan_clock(
-            product["stations"], clock_station.passage, normal, clock_station.shift
-        )
-        along = (profile.time + shift - midpoint) * speed
-        vertices = ground_scan(
-            map_origin,
-            normal,
-            (centre, seconds),
-            (np.radians(angle), (REFERENCE_KM - sphere_height) * 1000),
-            (profile.time, profile.relief, along),
-            star,
-            pressure_scale,
-        )
-        if vertices:
-            cut["map_scan"] = {
-                "points": vertices,
-                "epoch": centre.utc.isot + "Z",
-                "height_m": reference["height"]
-                if reference
-                else round(site.height.to_value(u.m), 3),
-                "dark_bearing": (azimuth + 180) % 360,
-            }
-    return {
-        "title": event["title"],
-        "source": f"{terrain.description}.",
-        **product,
-        "closest_approach": centre.utc.isot + "Z",
-        "relief": profile.relief.tolist(),
-        "sphere_height_km": sphere_height.tolist(),
-        "limb_depth_km": (profile.depth / 1000).tolist(),
-        **cut,
-        "circumstances": circumstances,
-        "earth_orientation": earth_orientation(centre),
-        "star": event["star"]["source"],
-        "placement": placement,
-        "station_step_seconds": 2 * half_window / (scan.intervals * scan.subdivisions),
+    result = {
         "transect_delay_s": profile.delay.tolist(),
         "offset_reference": {
             "latitude": origin.lat.deg,
@@ -547,24 +463,101 @@ def array_profile(
             )
         ).tolist(),
     }
+    vertices = ground_scan(array, stations, transect, profile, shift)
+    if vertices:
+        result["map_scan"] = {
+            "points": vertices,
+            "epoch": centre.utc.isot + "Z",
+            "height_m": selected.aperture["height"]
+            if selected
+            else round(site.height.to_value(u.m), 3),
+            "dark_bearing": (azimuth + 180) % 360,
+        }
+    return result
 
 
-def forecast(event, terrain, **settings):
-    return array_profile(StationArray(event, terrain), **settings)
-
-
-def predict(event, terrain, **settings):
-    """Prepare a complete prediction, including the selected station's terrain figure."""
-    campaign = forecast(event, terrain, **settings)
-    if "lunar_map_epoch" in campaign:
-        project = dict(
-            event,
-            stations=campaign["stations"],
-            active_station=campaign["active_station"],
-            timeline_epoch=campaign["epoch"],
+def array_profile(array, stations, active, placement):
+    """Project an already resolved array on the selected aperture or mean limb."""
+    event, scan = array.event, array.scan
+    terrain, star, pressure_scale = scan.terrain, scan.star, scan.pressure_scale
+    half_window = scan.half_window
+    selected = stations[active] if active is not None else None
+    transect, profile = (
+        selected.profile() if selected else (array.mean_transect, array.mean_profile)
+    )
+    site, centre = transect.site, transect.centre
+    centre.precision = 6
+    circumstances = observing_circumstances(
+        site, centre, star, event["star"], pressure_scale=pressure_scale
+    )
+    circumstances.update(orientation_scales(centre, site))
+    anchor = array.anchor
+    shift = selected.shift if selected else (centre - anchor).to_value(u.s)
+    seconds = transect.time
+    sphere_height = REFERENCE_KM - np.linalg.norm(transect.track.projected, axis=1)
+    terrain_height = profile.relief - 1000 * np.interp(
+        profile.time, seconds, sphere_height
+    )
+    circumstances["skyline_above_sphere_m"] = [
+        terrain_height.min(),
+        terrain_height.max(),
+    ]
+    cut = campaign_axes(array.origin, array.origin_time, star, array.basis)
+    modes = selected.modes if selected else array.stellar_modes(site, centre)
+    if modes is not None:
+        cut["stellar_cut"] = stellar_cut(modes, shift)
+    stride = scan.subdivisions if selected else 1
+    receive = ephemeris_time(centre + seconds * u.s)
+    distance_km = spice.clight() * (receive - transect.track.lunar_epochs)
+    plane_km = np.sqrt(distance_km**2 - np.sum(transect.track.projected**2, axis=1))
+    angle = np.degrees(transect.angle)
+    angle += angle[0] % 360 - angle[0]
+    cut["axis_angle_track"] = np.column_stack((seconds + shift, angle)).tolist()
+    cut["height_arcsec_per_km"] = 3600 * np.degrees(1 / np.interp(0, seconds, plane_km))
+    cut["profile_reference_distance_km"] = PROFILE_REFERENCE_DISTANCE_KM
+    circumstances["skyline_sun_range_deg"], cut["skyline_sunlight"] = (
+        skyline_illumination(
+            terrain,
+            *transect.track,
+            profile.relief[::stride],
+            profile.depth[::stride],
         )
-        campaign.update(station_terrain_map(project, terrain))
-    return campaign
+    )
+    if event.get("observations"):
+        cut["observed_profiles"] = observed_profiles(
+            event["observations"],
+            star,
+            terrain,
+            event["sampling"]["step"],
+            pressure_scale=pressure_scale,
+        )
+    cut["crests"] = projected_crests(
+        terrain,
+        seconds + shift,
+        *transect.track,
+        profile.relief,
+        prominence=event.get("crest_prominence_m"),
+    )
+    if selected:
+        cut["lunar_map_epoch"] = anchor.utc.isot + "Z"
+        if len(stations) > 1:
+            cut.update(synoptic_tracks(stations, active, angle.mean()))
+    return {
+        "title": event["title"],
+        "source": f"{terrain.description}.",
+        "closest_approach": centre.utc.isot + "Z",
+        "relief": profile.relief.tolist(),
+        "sphere_height_km": sphere_height.tolist(),
+        "limb_depth_km": (profile.depth / 1000).tolist(),
+        **cut,
+        "circumstances": circumstances,
+        "earth_orientation": earth_orientation(centre),
+        "star": event["star"]["source"],
+        "placement": placement
+        or "Station timelines use the selected instrument coordinates and ellipsoidal heights.",
+        "station_step_seconds": 2 * half_window / (scan.intervals * scan.subdivisions),
+        **ground_projection(array, stations.values(), transect, profile, selected),
+    }
 
 
 def event_corridor(event, terrain, sampling):

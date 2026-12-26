@@ -4,7 +4,7 @@ import numpy as np
 
 from limbward.astrometry import CatalogueErrors, StellarModes
 from limbward.clearance import Clearance
-from limbward.stations import station_grid
+from limbward.stations import StationGrid
 from limbward.transect import crossing_bands
 
 
@@ -32,5 +32,5 @@ class StationTimeline(unittest.TestCase):
     def test_multi_contact_band(self):
         profile = [0, 5, 2, 4, 0]
         self.assertEqual(crossing_bands(profile), [(0, 2, 2), (2, 4, 4), (4, 5, 2)])
-        offsets, _ = station_grid(profile, 2)
+        offsets, _ = StationGrid(2).offsets(profile)
         np.testing.assert_allclose(offsets, [2.5, 3.5])
