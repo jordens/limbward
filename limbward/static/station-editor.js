@@ -184,7 +184,7 @@ function previewDraft(latitude, longitude, height, pan = false) {
     if (fields.every((input) => input.validity.valid))
       showStationPosition(draft, pan);
     editStatus.textContent =
-      "Station inputs edited. Results show the last calculation.";
+      "Apply to recalculate contacts, or cancel to restore the previous position.";
   }
   setBusy();
 }

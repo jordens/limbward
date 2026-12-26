@@ -134,11 +134,11 @@ map.setView([mapOrigin.latitude, mapOrigin.longitude], 9);
 select(nearest(map.getCenter()));
 map.panTo(marker.getLatLng(), { animate: false });
 trackProject(
-  () => [selection[0], selection[1], count.value, terrainModel.value],
+  () => [selection[0], selection[1], count.valueAsNumber, terrainModel.value],
   [
     selection[0],
     selection[1],
-    count.defaultValue,
+    Number(count.defaultValue),
     terrainModel.querySelector("option[selected]")?.value ?? "auto",
   ],
 );
@@ -164,11 +164,6 @@ function project() {
       height: campaign.reference.height,
     },
   };
-  delete plan.timeline_epoch;
-  delete plan.stations;
-  delete plan.active_station;
-  delete plan.terrain_sha256;
-  delete plan.terrain_error_sha256;
   plan.terrain = terrainModel.value === "global" ? "ldem_16.lbl" : "auto";
   return plan;
 }

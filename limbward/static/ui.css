@@ -43,6 +43,10 @@ a {
   align-items: center;
   gap: 0.45rem 0.8rem;
 }
+small,
+output {
+  overflow-wrap: anywhere;
+}
 button,
 select,
 input {

@@ -7,9 +7,10 @@ const saveControl = document.querySelector(
   '#save-plan, #save-project, button[value="save"]',
 );
 const projectLabel = document.createElement("small");
+projectLabel.setAttribute("aria-live", "polite");
 let readState;
 let savedState;
-let recoveryButton;
+let saveFeedback;
 let unsaved = document.body.hasAttribute("data-edited");
 function warnBeforeLeaving(e) {
   e.preventDefault();
@@ -21,19 +22,27 @@ function trackProject(read, initial = read()) {
   projectChanged();
 }
 function projectChanged() {
-  recoveryButton?.remove();
+  if (saveFeedback) {
+    saveFeedback.textContent = "";
+    saveFeedback = null;
+  }
   unsaved = JSON.stringify(readState()) !== savedState;
   if (unsaved) window.addEventListener("beforeunload", warnBeforeLeaving);
   else window.removeEventListener("beforeunload", warnBeforeLeaving);
-  const name = storageMeta ? storageMeta.dataset.name || "New project" : "";
-  projectLabel.textContent = [name, unsaved && "Unsaved changes"]
-    .filter(Boolean)
-    .join(" · ");
-  if (storageMeta)
-    projectLabel.title =
-      storageMeta.dataset.name || !storageMeta.hasAttribute("data-native")
-        ? storageMeta.dataset.destination
-        : "Choose a location on first save";
+  const destination = storageMeta?.dataset.destination;
+  if (!unsaved) projectLabel.textContent = storageMeta?.dataset.name || "";
+  else if (projectBinding?.key)
+    projectLabel.textContent = "Changes not saved to " + destination;
+  else if (storageMeta?.hasAttribute("data-native"))
+    projectLabel.textContent =
+      "Changes only in this tab. Choose a file when saving.";
+  else if (destination)
+    projectLabel.textContent =
+      "Changes only in this tab. Save a new file in " + destination;
+  else
+    projectLabel.textContent =
+      "Changes only in this tab. Download a copy to keep them.";
+  projectLabel.hidden = !projectLabel.textContent;
   saveControl.after(projectLabel);
 }
 document.addEventListener("formdata", (e) => {
@@ -55,6 +64,7 @@ function downloadSnapshot(project, state, status) {
   savedState = state;
   projectChanged();
   status.textContent = "Project download started.";
+  saveFeedback = status;
 }
 
 async function saveProject(project, status, button, saveAs = false) {
@@ -77,6 +87,7 @@ async function saveProject(project, status, button, saveAs = false) {
     });
     if (response.status === 204) {
       status.textContent = "Save cancelled.";
+      saveFeedback = status;
       return;
     }
     if (!response.ok) throw new Error(await response.text());
@@ -87,7 +98,11 @@ async function saveProject(project, status, button, saveAs = false) {
     savedState = savingState;
     projectChanged();
     history.replaceState(null, "", "/projects/" + key);
-    status.textContent = "Saved " + path;
+    if (!unsaved) {
+      projectLabel.hidden = true;
+      status.textContent = "Saved " + path;
+      saveFeedback = status;
+    } else status.textContent = "";
   } catch (error) {
     status.textContent = "Could not save. " + error.message + " ";
     if (JSON.stringify(readState()) !== savingState) return;
@@ -101,7 +116,7 @@ async function saveProject(project, status, button, saveAs = false) {
       copy.onclick = () => downloadSnapshot(project, savingState, status);
     }
     status.append(copy);
-    recoveryButton = copy;
+    saveFeedback = status;
   } finally {
     button.disabled = false;
   }

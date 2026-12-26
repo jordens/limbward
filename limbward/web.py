@@ -64,6 +64,7 @@ class Workbench:
     def __init__(self, session, sources, desktop, dialogs, root):
         self.session = session
         self.progress = None
+        self.dismiss_progress = None
         self.desktop = desktop
         self.dialogs = dialogs
         self.events = {}
@@ -201,6 +202,7 @@ def track_work():
         def publish(value):
             bench.progress = key, value
 
+        g.progress_key = key
         g.progress_token = listener.set(publish)
 
 
@@ -208,15 +210,23 @@ def finish_work(error):
     token = g.pop("progress_token", None)
     if token is not None:
         listener.reset(token)
-        if not g.get("cancelled"):
-            workbench().progress = None
+        bench = workbench()
+        bench.progress = None
+        # The caller stays open. Its next poll can arrive after asset requests.
+        if g.get("cancelled") or (request.method == "POST" and "scout" in request.args):
+            bench.dismiss_progress = g.progress_key
 
 
 @routes.get("/progress")
 def progress():
-    current = workbench().progress
-    if current and current[0] == request.headers.get("X-Limbward-Progress"):
+    bench = workbench()
+    key = request.headers.get("X-Limbward-Progress")
+    current = bench.progress
+    if current and current[0] == key:
         return current[1], {"Cache-Control": "no-store"}
+    if key and key == bench.dismiss_progress:
+        bench.dismiss_progress = None
+        return {"message": ""}, {"Cache-Control": "no-store"}
     return "", 204
 
 
@@ -352,14 +362,24 @@ def event_json(name):
 
 
 def scout(event, *, model=None, error=""):
+    # A new array starts from the same event, never from the original save target.
+    event = event.copy()
+    if "stations" in event:
+        g.pop("binding", None)
+        event["station_count"] = len(event.pop("stations"))
+    for field in (
+        "active_station",
+        "timeline_epoch",
+        "terrain_sha256",
+        "terrain_error_sha256",
+    ):
+        event.pop(field, None)
     g.event = event
     with project_input():
         nodes = workbench().session.track_preview(event)
     return page(
         "scout.html",
-        station_count=len(event["stations"])
-        if "stations" in event
-        else event.get("station_count", 5),
+        station_count=event.get("station_count", 5),
         global_terrain=(
             model == "global"
             if model is not None
@@ -504,7 +524,6 @@ def open_native():
     )
     if not source_name:
         g.cancelled = True
-        report("")
         return "", 204
     source = Path(source_name)
     report(f"Reading {source.name}")

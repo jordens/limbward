@@ -69,7 +69,7 @@ test("download-only workbenches return the project to its owner", async ({
   test.skip(!process.env.LIMBWARD_DOWNLOAD_ONLY);
   await page.goto("/berlin?scout");
   await page.getByLabel("Stations", { exact: true }).fill("2");
-  const dirty = page.getByText("Unsaved changes", { exact: true });
+  const dirty = page.getByText(/Changes only in this tab.*Download/);
   await expect(dirty).toBeVisible();
   await page.getByLabel("Lunar terrain").selectOption("global");
   await page
@@ -203,6 +203,11 @@ test("a stale scout recovers the array size after the latest edit", async ({
   await page.getByLabel("Stations", { exact: true }).fill("2");
   await page.getByRole("button", { name: "Save project" }).click();
   await expect(page.getByText(/^Saved .*\.project\.json$/)).toBeVisible();
+  await page.getByLabel("Stations", { exact: true }).fill("4");
+  await expect(page.getByText("Changes not saved to " + path)).toBeVisible();
+  await expect(page.getByText("Saved " + path, { exact: true })).toHaveCount(0);
+  await page.getByLabel("Stations", { exact: true }).fill("2");
+  await expect(page.getByText("Changes not saved to " + path)).toHaveCount(0);
   const save = second.getByRole("button", { name: "Save project" });
   const recover = second.getByRole("button", { name: "Download a copy" });
   await save.click();
@@ -548,7 +553,7 @@ test("station revisits reuse the report until the array changes", async ({
   await expect(terrain.getByRole("img").first()).toBeVisible();
   expect(terrainRequests).toBe(2);
   expect(posts).toBe(1);
-  await expect(page.getByText(/· Unsaved changes$/)).toHaveCount(0);
+  await expect(page.getByText(/^Changes only in this tab/)).toHaveCount(0);
   const height = page.getByLabel(/Aperture height/);
   await height.fill("100.026");
   await height.press("Enter");
@@ -560,11 +565,11 @@ test("station revisits reuse the report until the array changes", async ({
   await expect(
     page.locator('#coordinates [data-station="B"] [data-coordinate="height"]'),
   ).toHaveText("100.03");
-  await expect(page.getByText(/· Unsaved changes$/)).toBeVisible();
+  await expect(page.getByText(/^Changes only in this tab/)).toBeVisible();
   await select("B");
   await height.fill(String(event.reference.height));
   await height.press("Enter");
-  await expect(page.getByText(/· Unsaved changes$/)).toHaveCount(0, {
+  await expect(page.getByText(/^Changes only in this tab/)).toHaveCount(0, {
     timeout: 45_000,
   });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -654,18 +659,17 @@ test("a prepared prediction can update its astronomy and keep its array and camp
   await expect(page.getByLabel(/Aperture height/)).toBeVisible({
     timeout: 45_000,
   });
-  await expect(page.getByText(/· Unsaved changes$/)).toBeVisible();
+  await expect(page.getByText(/^Changes only in this tab/)).toBeVisible();
   const saved = page.waitForResponse((response) =>
     response.url().endsWith("/save-project"),
   );
   await page.getByRole("button", { name: "Save project" }).click();
-  const project = JSON.parse(
-    await readFile((await (await saved).json()).path, "utf8"),
-  );
+  const original = (await (await saved).json()).path;
+  const project = JSON.parse(await readFile(original, "utf8"));
   expect(project.pressure_reading).toEqual(pressure);
   expect(project.astronomy_sha256["de440s.bsp"]).toMatch(/^[a-f0-9]{64}$/);
   expect(project.iers_data_version).not.toBe("archived");
-  await expect(page.getByText(/· Unsaved changes$/)).toHaveCount(0);
+  await expect(page.getByText(/^Changes only in this tab/)).toHaveCount(0);
   expect(project.stations.map((site) => site.name)).toEqual(["North"]);
   await expect(page).toHaveURL(/\/projects\//);
   const savedPath = new URL(page.url()).pathname;
@@ -683,15 +687,27 @@ test("a prepared prediction can update its astronomy and keep its array and camp
     .getByRole("button", { name: "Show terrain for station North" })
     .click();
   await expect(terrain.getByRole("img")).toBeVisible({ timeout: 45_000 });
+  const opening = page.context().waitForEvent("page");
   await page
-    .getByRole("button", { name: "Choose a different stretch" })
+    .getByRole("button", { name: /Scout other sites in a new project/ })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Replace stations and predict contacts" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save project" })).toHaveCount(
-    0,
+  const scout = await opening;
+  await expect(scout.getByLabel("Stations", { exact: true })).toHaveValue("1");
+  await expect(page.locator("output.progress")).toBeEmpty();
+  await scout.getByLabel("Stations", { exact: true }).fill("3");
+  await expect(scout.getByText(/Changes only in this tab/)).toBeVisible();
+  const writing = scout.waitForResponse((r) =>
+    r.url().endsWith("/save-project"),
   );
+  await scout.getByRole("button", { name: "Save project" }).click();
+  const copy = (await (await writing).json()).path;
+  expect(copy).not.toBe(original);
+  const choice = JSON.parse(await readFile(copy, "utf8"));
+  expect(choice.station_count).toBe(3);
+  expect(choice.stations).toBeUndefined();
+  expect(JSON.parse(await readFile(original, "utf8"))).toEqual(project);
+  await scout.close();
+  await expect(page.getByLabel(/Aperture height/)).toBeVisible();
   await page.goto(savedPath);
   await page
     .getByRole("button", { name: "Recalculate and edit stations" })

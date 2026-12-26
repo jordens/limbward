@@ -33,8 +33,8 @@
         <option value="global"{% if global_terrain %} selected{% endif %}>Global · coarse preview</option>
       </select>
     </label>
-    <button class="primary" disabled>{{ "Replace stations and predict contacts" if payload.event.stations is defined else "Place stations and predict contacts" }}</button>
-    <button type="button" id="save-project" disabled{% if payload.event.stations is defined %} hidden{% endif %}>{{ save_label }}</button>
+    <button class="primary" disabled>Place stations and predict contacts</button>
+    <button type="button" id="save-project" disabled>{{ save_label }}</button>
     <output aria-live="polite"></output>
   </form>
   <output class="progress" aria-live="polite"></output>
