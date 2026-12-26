@@ -1,24 +1,5 @@
 /* global L */
-/* exported stationKml, stationWindow */
-
-function stationWindow(epoch, site) {
-  const origin = Date.parse(epoch) / 1000;
-  if (!site.window || !Number.isFinite(origin)) return "";
-  const [start, end] = site.window.map((offset, i) => {
-    const instant = origin + offset;
-    return new Date((i ? Math.ceil(instant) : Math.floor(instant)) * 1000)
-      .toISOString()
-      .slice(0, 19)
-      .replace("T", " ");
-  });
-  return (
-    "Prediction window " +
-    start +
-    "–" +
-    (start.slice(0, 10) === end.slice(0, 10) ? end.slice(11) : end) +
-    " UTC"
-  );
-}
+/* exported stationKml */
 
 function stationKml(event, stations, guide, corridor) {
   const ns = "http://www.opengis.net/kml/2.2";
@@ -99,7 +80,7 @@ function stationKml(event, stations, guide, corridor) {
           site.height.toFixed(2) +
           " m" +
           (source ? " (" + source + ")" : ""),
-        stationWindow(event.timeline_epoch, site),
+        site.window_label && "Prediction window " + site.window_label,
         site.sightline &&
           "Star at closest approach · azimuth " +
             site.sightline.azimuth[1].toFixed(2) +

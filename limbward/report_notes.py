@@ -489,8 +489,23 @@ def profile_caption(campaign, *, separate_tracks=False):
     return " ".join(notes)
 
 
-def observing_summary(campaign, table_sites, epoch, *, field=False):
+def prediction_window(epoch, sites, *, field=False):
+    """Enclose all supplied windows, rounding outwards to whole UTC seconds."""
+    windows = [s["window"] for s in sites if "window" in s]
+    if not windows:
+        return ""
     fraction = epoch.microsecond / 1e6
+    origin = epoch.replace(microsecond=0)
+    start = origin + timedelta(
+        seconds=math.floor(min(a for a, _ in windows) + fraction)
+    )
+    end = origin + timedelta(seconds=math.ceil(max(b for _, b in windows) + fraction))
+    end_format = "%H:%M:%S" if start.date() == end.date() else "%Y-%m-%d %H:%M:%S"
+    gap = "\n" if field else " "
+    return f"{start:%Y-%m-%d}{gap}{start:%H:%M:%S}–{end.strftime(end_format)} UTC"
+
+
+def observing_summary(campaign, table_sites, epoch, *, field=False):
     site = next(
         (s for s in table_sites if s["name"] == campaign.get("active_station")), None
     )
@@ -511,22 +526,15 @@ def observing_summary(campaign, table_sites, epoch, *, field=False):
             note += f"\nClosest approach {display_utc(instant)}"
     else:
         note = "Station array"
-    windows = [s["window"] for s in ([site] if site else table_sites) if "window" in s]
-    if windows:
-        first = math.floor(min(a for a, _ in windows) + fraction)
-        last = math.ceil(max(b for _, b in windows) + fraction)
-        origin = epoch.replace(microsecond=0)
-        start, end = (origin + timedelta(seconds=t) for t in (first, last))
-        end_format = "%H:%M:%S" if start.date() == end.date() else "%Y-%m-%d %H:%M:%S"
+    window = prediction_window(epoch, [site] if site else table_sites, field=field)
+    if window:
         if field:
-            note += f"\nPrediction window {start:%Y-%m-%d}\n"
+            note += f"\nPrediction window {window}"
         else:
-            note += f" · {'Station' if site else 'Array'} prediction window {start:%Y-%m-%d} "
-        note += f"{start:%H:%M:%S}–{end.strftime(end_format)} UTC"
-    if "circumstances" in campaign:
-        c = campaign["circumstances"]
-        if "altitude_deg" in c and "azimuth_deg" in c:
-            note += f"\nStar at closest approach · airless altitude {c['altitude_deg']:.2f}°, azimuth {c['azimuth_deg']:.2f}°"
+            note += f" · {'Station' if site else 'Array'} prediction window {window}"
+    c = campaign.get("circumstances", {})
+    if "altitude_deg" in c and "azimuth_deg" in c:
+        note += f"\nStar at closest approach · airless altitude {c['altitude_deg']:.2f}°, azimuth {c['azimuth_deg']:.2f}°"
     if not field:
         note += observing_details(campaign)
     return note

@@ -24,7 +24,7 @@ from flask import (
 
 from .campaign import editable_project, issued_project, load_campaign
 from .catalogue import dr4_counterparts, gaia_star, lookup_star
-from .contact_table import contact_table
+from .contact_table import contact_tables
 from .fetch import KERNELS, AstronomyChanged, DownloadError
 from .figures import station_labels, stations_outermost_first
 from .ground import HeightUnavailable, instrument_offset
@@ -483,6 +483,7 @@ def saved_prediction(project, event, error=None):
             ]
         }
     )
+    contacts, _ = contact_tables(sites, labels=labels, epoch=result["epoch"])
     return page(
         "issued.html",
         error=error,
@@ -493,7 +494,7 @@ def saved_prediction(project, event, error=None):
         height_source_label=height_source_label,
         elevation_credits=elevation_credits(sites),
         labels=labels,
-        contacts=contact_table(sites, labels=labels, epoch=result["epoch"]),
+        contacts=contacts,
         active=event.get("active_station") or sites[0]["name"],
     )
 

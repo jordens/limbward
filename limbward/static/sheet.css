@@ -165,10 +165,10 @@ tbody {
   text-align: center;
   border-bottom: 1px solid #ccc;
 }
-.contact-table .interval {
+#contacts .interval {
   transform: translateY(50%);
 }
-.contact-table tbody:has(tr:last-child .interval)::after {
+#contacts tbody:has(tr:last-child .interval)::after {
   content: "";
   display: table-row;
   height: 1em;

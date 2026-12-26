@@ -2,7 +2,7 @@ import unittest
 from datetime import UTC, datetime
 from xml.etree import ElementTree
 
-from limbward.contact_table import contact_table, station_contacts
+from limbward.contact_table import contact_tables
 
 
 class ContactTable(unittest.TestCase):
@@ -14,7 +14,8 @@ class ContactTable(unittest.TestCase):
             "dark": [[0, 60.25], [61, 62]],
             "clipped": [True, True],
         }
-        table = ElementTree.fromstring(station_contacts(site, epoch, None))
+        _, summary = contact_tables([site], epoch=epoch, assigned="B")
+        table = ElementTree.fromstring(summary)
         self.assertEqual(table.findtext(".//strong"), "2026-12-31 23:58:59.750 UTC")
         buttons = table.findall(".//button")
         self.assertEqual([b.text for b in buttons], ["60.250", "61.000"])
@@ -24,7 +25,8 @@ class ContactTable(unittest.TestCase):
 
     def test_contact_times_and_following_duration_round_independently(self):
         site = {"name": "A", "dark": [[1.00049, 2.00051]]}
-        table = ElementTree.fromstring(contact_table([site], active_station="A"))
+        array, _ = contact_tables([site], active_station="A")
+        table = ElementTree.fromstring(array)
         times = [button.text for button in table.findall(".//tbody//button")]
         self.assertEqual(times, ["1.000", "2.001"])
         self.assertEqual(table.findtext(".//td[@class='interval']"), "1.000")
@@ -37,7 +39,7 @@ class ContactTable(unittest.TestCase):
             "penetration_m": [4, 6],
             "clearance_m": [2.5],
         }
-        table = contact_table([site], active_station="A")
+        table, _ = contact_tables([site], active_station="A")
         rows = ElementTree.fromstring(table).findall(".//tbody/tr")
         self.assertEqual(
             [
@@ -56,7 +58,7 @@ class ContactTable(unittest.TestCase):
 
     def test_entirely_dark_window_has_bounds_without_contacts(self):
         site = {"name": "A", "dark": [[-5, 6.0009]], "clipped": [True, True]}
-        table = contact_table([site])
+        table, _ = contact_tables([site])
         self.assertIn("Dark throughout this window · duration ≥ 11.000 s", table)
         self.assertNotIn("<td>D</td>", table)
         self.assertNotIn("<td>R</td>", table)
@@ -69,6 +71,6 @@ class ContactTable(unittest.TestCase):
             "penetration_m": [4, 10, 3],
             "clearance_m": [2, 12],
         }
-        table = contact_table([site], fresnel_length_m=10)
+        table, _ = contact_tables([site], fresnel_length_m=10)
         for value in ("+4.0 †", "-2.0 †", "+10.0", "-12.0", "≥ +3.0"):
             self.assertIn(f">{value}</td>", table)

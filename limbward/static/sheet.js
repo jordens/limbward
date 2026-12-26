@@ -20,10 +20,7 @@ document.addEventListener("click", (event) => {
     );
   }
   const clock = document.getElementById("contact-utc");
-  if (clock) {
-    const selected = document.querySelector('[data-utc][aria-pressed="true"]');
-    clock.value = selected?.dataset.utc || clock.defaultValue;
-  }
+  if (clock) clock.value = select ? button.dataset.utc : clock.defaultValue;
   const report = document.getElementById("report");
   report
     .querySelectorAll('[id^="inspect-"].selected')

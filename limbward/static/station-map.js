@@ -1,4 +1,4 @@
-/* global L, addStationLayers, nearestLongitude, fileSlug, downloadFile, stationKml, stationWindow, saveProject, downloadProject */
+/* global L, addStationLayers, nearestLongitude, fileSlug, downloadFile, stationKml, saveProject, downloadProject */
 
 const initial = JSON.parse(document.getElementById("map-data").textContent);
 const { roads, editable } = initial;
@@ -467,7 +467,7 @@ function drawStationPin(site) {
     popup.append(heading);
     for (const detail of [
       site.latitude.toFixed(5) + "°, " + site.longitude.toFixed(5) + "°",
-      stationWindow(initial.epoch, site),
+      site.window_label && "Prediction window " + site.window_label,
     ].filter(Boolean))
       popup.append(document.createElement("br"), detail);
     pin.bindPopup(popup);

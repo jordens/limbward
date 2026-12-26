@@ -118,6 +118,8 @@ class StationContacts:
                 warning += " · " + opening
         return {
             "name": self.site["name"],
+            "angles": self.track is not None or "contact_angle_deg" in self.site,
+            "extrema": "penetration_m" in self.site or "clearance_m" in self.site,
             "warning": warning,
             "rows": rows,
             "empty": opening or "No occultation in this window",
@@ -132,27 +134,7 @@ def interval_notes(rows):
         yield "* The lunar crest-height trial could not follow at least one endpoint of this interval."
 
 
-def station_contacts(site, epoch, fresnel_length_m):
-    """Keep plot offsets for comparison and give the recording clock on selection."""
-    station = StationContacts(site)
-    group = station.group(fresnel_length_m)
-    window = site.get("window")
-    same_day = window is not None and all(
-        (epoch + timedelta(seconds=offset)).date() == epoch.date() for offset in window
-    )
-    for row in group["rows"]:
-        instant = epoch + timedelta(seconds=float(station.times[row["index"]]))
-        row["utc"] = display_utc(instant, milliseconds=True)
-    return render_page(
-        "station-contacts.html",
-        group=group,
-        epoch=display_utc(epoch, clock_only=same_day),
-        notes=list(interval_notes(group["rows"])),
-        extrema="penetration_m" in site or "clearance_m" in site,
-    )
-
-
-def contact_table(
+def contact_tables(
     predicted,
     *,
     active_station=None,
@@ -160,35 +142,41 @@ def contact_table(
     labels=None,
     tracks=None,
     epoch=None,
+    assigned=None,
 ):
-    if not predicted:
-        return ""
-    stations = [
-        StationContacts(site, (tracks or {}).get(site["name"])) for site in predicted
-    ]
-    groups = [station.group(fresnel_length_m) for station in stations]
-    angles = any(
-        station.track is not None or "contact_angle_deg" in station.site
-        for station in stations
-    )
-    extrema = any(
-        "penetration_m" in site or "clearance_m" in site for site in predicted
-    )
-    notes = ["D = disappearance, R = reappearance."]
-    if extrema:
-        notes.append(
-            "The peak is the greatest sampled separation in the following interval, positive in darkness and negative in clear sky."
+    """Render the array and optional field summary from the same contact rows."""
+
+    def table(groups, origin, *, compact=False):
+        rows = [row for group in groups for row in group["rows"]]
+        return render_page(
+            "contacts.html",
+            groups=groups,
+            labels=labels or {},
+            active_station=assigned if compact else active_station,
+            compact=compact,
+            epoch=origin,
+            notes=interval_notes(rows),
+            angles=not compact and any(g["angles"] for g in groups),
+            rates=not compact and any(row["rate"] != "—" for row in rows),
+            extrema=any(g["extrema"] for g in groups),
         )
-    rows = [row for group in groups for row in group["rows"]]
-    notes.extend(interval_notes(rows))
-    return render_page(
-        "contacts.html",
-        groups=groups,
-        labels=labels or {},
-        active_station=active_station,
-        epoch=display_utc(epoch) if epoch else None,
-        notes=notes,
-        angles=angles,
-        rates=any(row["rate"] != "—" for row in rows),
-        extrema=extrema,
-    )
+
+    groups = []
+    summary = ""
+    for site in predicted:
+        station = StationContacts(site, (tracks or {}).get(site["name"]))
+        group = station.group(fresnel_length_m)
+        groups.append(group)
+        if site["name"] == assigned:
+            window = site.get("window")
+            same_day = window is not None and all(
+                (epoch + timedelta(seconds=t)).date() == epoch.date() for t in window
+            )
+            for row in group["rows"]:
+                instant = epoch + timedelta(seconds=float(station.times[row["index"]]))
+                row["utc"] = display_utc(instant, milliseconds=True)
+            summary = table(
+                [group], display_utc(epoch, clock_only=same_day), compact=True
+            )
+    origin = display_utc(epoch) if epoch else None
+    return (table(groups, origin) if groups else ""), summary

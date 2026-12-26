@@ -11,7 +11,7 @@ from matplotlib import get_data_path
 
 from .campaign import issued_project, station_code
 from .comparison import comparison_figure
-from .contact_table import contact_table, station_contacts
+from .contact_table import contact_tables
 from .figures import station_labels, stations_outermost_first
 from .geometry import fresnel_length, ground_point, local_enu, location, unit
 from .ground import instrument_offset
@@ -25,6 +25,7 @@ from .report_notes import (
     model_sources,
     observing_details,
     observing_summary,
+    prediction_window,
     profile_caption,
 )
 from .roads import read_road_features, road_metadata
@@ -170,16 +171,16 @@ def prediction_view(campaign, *, editable=False):
     predicted = [site for site in sites if "dark" in site]
     light_time = campaign.get("circumstances", {}).get("light_time_s")
     fresnel = fresnel_length(light_time) if light_time else None
-    contacts = contact_table(
+    contacts, summary = contact_tables(
         predicted,
         tracks=campaign.get("station_limb_tracks"),
-        epoch=campaign["epoch"],
+        epoch=epoch,
+        assigned=None if editable else active_station_name,
         labels=labels,
         active_station=active_station_name if "relief" in campaign else None,
         fresnel_length_m=fresnel,
     )
-    assigned = next((s for s in predicted if s["name"] == active_station_name), None)
-    field = not editable and assigned is not None
+    field = bool(summary)
     details = ""
     if field:
         if instant := campaign.get("closest_approach"):
@@ -232,11 +233,16 @@ def prediction_view(campaign, *, editable=False):
             "navigation.html", sections=navigation if field else navigation + secondary
         ),
         "note": observing_summary(campaign, predicted, epoch, field=field),
-        "station_contacts": station_contacts(assigned, epoch, fresnel) if field else "",
+        "station_contacts": summary,
         "credit": prediction_credit(campaign.get("provenance", {})),
         "title": target_heading(inputs.get("event") or campaign),
         "stations": [
-            dict(site, height_source=height_source_label(site)) for site in sites
+            dict(
+                site,
+                height_source=height_source_label(site),
+                window_label=prediction_window(epoch, [site]),
+            )
+            for site in sites
         ],
         "labels": labels,
         "next_station": next(

@@ -1,63 +1,85 @@
-<section id="contacts">
-  {% set contact_columns = 2 + angles + rates %}
-  {% set interval_columns = 1 + (1 + angles if extrema else 0) %}
-  <h2>Contact times</h2>
-  <div class="contact-table">
-    <table>
-      {% if epoch or angles or rates %}<caption>{% if epoch %}Reception times in seconds from {{ epoch }}. {% endif %}{% if angles %}Axis angles increase eastward from projected lunar north. {% endif %}{% if rates %}Radial rate is the change in skyline height relative to the stellar ray, positive as the skyline rises across the star.{% endif %}</caption>{% endif %}
-      <thead>
-        <tr>
-          <th rowspan="2" scope="col">Station</th>
-          <th colspan="{{ contact_columns }}" scope="colgroup">Contact</th>
-          <th colspan="{{ interval_columns }}" scope="colgroup">Following interval</th>
-        </tr>
-        <tr>
-          <th>D/R</th>
-          <th>Time (s)</th>
-          {% if angles %}<th>Axis angle (°)</th>{% endif %}
-          {% if rates %}<th>Radial rate (m/s)</th>{% endif %}
-          <th>Duration (s)</th>
-          {% if extrema %}<th>Peak skyline minus ray (m)</th>{% if angles %}<th>Angle at peak (°)</th>{% endif %}{% endif %}
-        </tr>
-      </thead>
-      {% for group in groups %}
-        {% set code = labels.get(group.name, group.name) %}
-        {% set label = group.name if code == group.name else code ~ " · " ~ group.name %}
-        <tbody data-station="{{ group.name }}"{% if group.name == active_station %} aria-current="true"{% endif %}>
-          {% for row in group.rows %}
+<section id="{{ 'station-contacts' if compact else 'contacts' }}" aria-label="Contact times">
+  {% if compact %}
+    {% if groups[0].warning %}<p>Station {{ groups[0].name }}{{ groups[0].warning }}</p>{% endif %}
+  {% else %}
+    <h2>Contact times</h2>
+  {% endif %}
+  {% if compact and not groups[0].rows %}
+    <p>{{ groups[0].empty }}</p>
+  {% else %}
+    {% set interval_columns = 1 + (1 + angles if extrema else 0) %}
+    <div class="contact-table">
+      <table>
+        {% if compact %}
+          <caption>Seconds from <strong>{{ epoch }}</strong></caption>
+          <thead>
+            <tr><th>D/R</th><th>Time<br/>s</th><th>Next<br/>interval</th><th>Duration<br/>s</th>{% if extrema %}<th>Peak<br/>m</th>{% endif %}</tr>
+          </thead>
+        {% else %}
+          {% set contact_columns = 2 + angles + rates %}
+          {% if epoch or angles or rates %}<caption>{% if epoch %}Reception times in seconds from {{ epoch }}. {% endif %}{% if angles %}Axis angles increase eastward from projected lunar north. {% endif %}{% if rates %}Radial rate is the change in skyline height relative to the stellar ray, positive as the skyline rises across the star.{% endif %}</caption>{% endif %}
+          <thead>
             <tr>
-              {% if loop.first %}
-                <th scope="rowgroup" rowspan="{{ group.rows | length }}">{{ label }}{{ group.warning }}</th>
-              {% endif %}
-              <td>{{ row.kind }}</td>
-              {% if group.name == active_station %}
-                <td>
-                  <button type="button"
-                          class="contact-time"
-                          data-contact="{{ row.index }}"
-                          aria-label="Highlight {{ row.kind }} at {{ row.time }} seconds"
-                          aria-pressed="false">{{ row.time }}</button>
-                </td>
-              {% else %}
-                <td>{{ row.time }}</td>
-              {% endif %}
-              {% if angles %}<td>{{ row.angle }}</td>{% endif %}
-              {% if rates %}<td>{{ row.rate }}</td>{% endif %}
-              <td{% if row.interval %} class="interval"{% endif %}>{{ row.interval.duration if row.interval else "" }}{% if row.interval and row.interval.sensitive %} *{% endif %}</td>
-              {% if extrema %}
-                <td{% if row.interval %} class="interval"{% endif %}>{{ row.interval.peak if row.interval else "" }}{% if row.interval and row.interval.shallow %} †{% endif %}</td>
-                {% if angles %}<td{% if row.interval %} class="interval"{% endif %}>{{ row.interval.angle if row.interval else "" }}</td>{% endif %}
-              {% endif %}
+              <th rowspan="2" scope="col">Station</th>
+              <th colspan="{{ contact_columns }}" scope="colgroup">Contact</th>
+              <th colspan="{{ interval_columns }}" scope="colgroup">Following interval</th>
             </tr>
-          {% else %}
             <tr>
-              <th scope="rowgroup">{{ label }}{{ group.warning }}</th>
-              <td colspan="{{ contact_columns + interval_columns }}">{{ group.empty }}</td>
+              <th>D/R</th>
+              <th>Time (s)</th>
+              {% if angles %}<th>Axis angle (°)</th>{% endif %}
+              {% if rates %}<th>Radial rate (m/s)</th>{% endif %}
+              <th>Duration (s)</th>
+              {% if extrema %}<th>Peak skyline minus ray (m)</th>{% if angles %}<th>Angle at peak (°)</th>{% endif %}{% endif %}
             </tr>
-          {% endfor %}
-        </tbody>
-      {% endfor %}
-    </table>
-  </div>
-  <p class="table-note">{{ notes | join(" ") }}</p>
+          </thead>
+        {% endif %}
+        {% for group in groups %}
+          {% set code = labels.get(group.name, group.name) %}
+          {% set label = group.name if code == group.name else code ~ " · " ~ group.name %}
+          <tbody data-station="{{ group.name }}"{% if group.name == active_station %} aria-current="true"{% endif %}>
+            {% for row in group.rows %}
+              {% set interval = row.interval %}
+              <tr>
+                {% if loop.first and not compact %}
+                  <th scope="rowgroup" rowspan="{{ group.rows | length }}">{{ label }}{{ group.warning }}</th>
+                {% endif %}
+                <td>{{ row.kind }}</td>
+                {% if group.name == active_station %}
+                  <td>
+                    <button type="button" class="contact-time" data-contact="{{ row.index }}"
+                            {% if row.utc is defined %}data-utc="{{ row.kind }} {{ row.utc }}"{% endif %}
+                            aria-label="Select {{ row.kind }} at {{ row.time }} seconds"
+                            aria-pressed="false">{{ row.time }}</button>
+                  </td>
+                {% else %}
+                  <td>{{ row.time }}</td>
+                {% endif %}
+                {% if angles %}<td>{{ row.angle }}</td>{% endif %}
+                {% if rates %}<td>{{ row.rate }}</td>{% endif %}
+                {% if interval %}
+                  {% if compact %}<td>{{ "Dark" if row.kind == "D" else "Clear" }}</td>{% endif %}
+                  <td class="interval">{{ interval.duration }}{% if interval.sensitive %} *{% endif %}</td>
+                  {% if extrema %}
+                    <td class="interval">{{ interval.peak }}{% if interval.shallow %} †{% endif %}</td>
+                    {% if angles %}<td class="interval">{{ interval.angle }}</td>{% endif %}
+                  {% endif %}
+                {% else %}
+                  <td colspan="{{ interval_columns + compact }}"></td>
+                {% endif %}
+              </tr>
+            {% else %}
+              <tr>
+                <th scope="rowgroup">{{ label }}{{ group.warning }}</th>
+                <td colspan="{{ contact_columns + interval_columns }}">{{ group.empty }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        {% endfor %}
+      </table>
+    </div>
+    {% if compact %}<output id="contact-utc" class="screen-only">Select a time for UTC.</output>{% endif %}
+    {% for note in notes %}<p class="table-note">{{ note }}</p>{% endfor %}
+    <p class="table-note">D disappearance, R reappearance. {% if extrema %}Peak is skyline minus ray at greatest sampled separation, positive in darkness and negative in clear sky.{% endif %}</p>
+  {% endif %}
 </section>
