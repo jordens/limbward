@@ -9,7 +9,7 @@ const form = document.querySelector("#plan-stretch");
 const button = form.querySelector("button");
 const terrainModel = document.querySelector("#model");
 const count = document.querySelector("#station-count");
-const saveButton = document.querySelector("#save-project");
+const saveButtons = document.querySelector("#project-actions");
 const map = L.map("map", { maxZoom: 22 });
 const mapStatus = document.querySelector("#map-status");
 const streets = streetLayer()
@@ -168,19 +168,21 @@ function project() {
     },
   };
 }
-saveButton.onclick = async () => {
+async function save(event) {
   if (form.reportValidity()) {
     form.inert = true;
     try {
-      await saveProject(project());
+      await saveProject(project(), event.currentTarget.value === "save-as");
     } finally {
       form.inert = false;
     }
   }
-};
+}
+for (const control of saveButtons.querySelectorAll("button"))
+  control.onclick = save;
 form.onsubmit = () => {
   form.elements.plan.value = JSON.stringify(project());
-  button.disabled = saveButton.disabled = true;
+  button.disabled = saveButtons.disabled = true;
   form.dataset.progress =
     terrainModel.value === "global"
       ? "Checking the global lunar elevation grid…"
@@ -188,5 +190,5 @@ form.onsubmit = () => {
 };
 button.disabled = false;
 window.addEventListener("pageshow", () => {
-  button.disabled = saveButton.disabled = false;
+  button.disabled = saveButtons.disabled = false;
 });

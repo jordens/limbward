@@ -7,7 +7,7 @@ for (const name of Object.keys(stars)) field("known").append(new Option(name));
 const form = document.querySelector("form"),
   activity = document.querySelector(".progress");
 const problem = form.querySelector(".form-error");
-const saveButton = document.querySelector("#save-project");
+const saveButtons = document.querySelector("#project-actions");
 const inputs = [...form.querySelectorAll("input:not([type=hidden])")];
 trackProject(
   () => inputs.map((input) => input.value),
@@ -21,7 +21,7 @@ field("target").oninput = () => targetLookup(field("target").value.trim());
 form.onsubmit = async (e) => {
   e.preventDefault();
   problem.textContent = "";
-  const save = e.submitter?.value === "save";
+  const action = e.submitter?.value;
   const target = field("target").value.trim();
   try {
     const utc = field("epoch").value.replace(" ", "T").replace(/Z$/, "");
@@ -33,7 +33,7 @@ form.onsubmit = async (e) => {
         "Enter both latitude and longitude, or leave both blank to find the graze.",
       );
     form.inert = true;
-    saveButton.disabled = true;
+    saveButtons.disabled = true;
     activity.textContent = `Looking up ${target} in the star catalogue…`;
     const star = resolved.get(target) ?? (await lookupStar(target));
     resolved.set(target, star);
@@ -63,10 +63,10 @@ form.onsubmit = async (e) => {
       Object.assign(project.reference, stretch.reference);
       project.epoch = stretch.epoch;
     }
-    if (save) {
+    if (action === "save" || action === "save-as") {
       activity.textContent = "";
-      await saveProject(project);
-      saveButton.disabled = false;
+      await saveProject(project, action === "save-as");
+      saveButtons.disabled = false;
       form.inert = false;
     } else {
       form.elements.plan.value = JSON.stringify(project);
@@ -74,12 +74,12 @@ form.onsubmit = async (e) => {
     }
   } catch (error) {
     form.inert = false;
-    saveButton.disabled = false;
+    saveButtons.disabled = false;
     activity.textContent = "";
     problem.textContent = error.message;
   }
 };
 window.addEventListener("pageshow", () => {
   form.inert = false;
-  saveButton.disabled = false;
+  saveButtons.disabled = false;
 });

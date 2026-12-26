@@ -25,7 +25,7 @@ from flask import (
 from .campaign import editable_project, issued_project, load_campaign
 from .catalogue import dr4_counterparts, gaia_star, lookup_star
 from .contact_table import contact_table
-from .fetch import AstronomyChanged, DownloadError
+from .fetch import KERNELS, AstronomyChanged, DownloadError
 from .figures import station_labels, stations_outermost_first
 from .ground import HeightUnavailable, instrument_offset
 from .identity import generator, prediction_credit
@@ -456,8 +456,22 @@ def open_event(document, campaign=None):
     with project_input():
         project = issued_project(document) if "inputs" in document else document
         if "prediction" in project:
-            return saved_prediction(project, event)
-        updated = workbench().session.predict(campaign, event, defer_terrain_map=True)
+            # Opening a saved file must not start a kernel download.
+            session = workbench().session
+            if not g.get("binding", {}).get("version") or not all(
+                (session.data_directory / name).is_file() for name in KERNELS
+            ):
+                return saved_prediction(project, event)
+            try:
+                updated = session.station_view(project)
+            except KeyError:
+                return saved_prediction(project, event)
+            except (OSError, ValueError) as error:
+                return saved_prediction(project, event, error)
+        else:
+            updated = workbench().session.predict(
+                campaign, event, defer_terrain_map=True
+            )
     return render_editor(updated)
 
 
@@ -494,7 +508,7 @@ def local_astronomy(event):
     return event
 
 
-def recalculate_copy(project, station, installed):
+def recalculate(project, station, installed):
     event = dict(editable_project(project), active_station=station)
     if installed:
         event = local_astronomy(event)
@@ -575,7 +589,9 @@ def save_project():
         event, binding = payload["event"], payload["binding"]
     if not isinstance(event, dict) or not isinstance(binding, dict):
         abort(400, description="Expected a Limbward event and project binding.")
-    if bench.dialogs and (payload.get("save_as") or not binding.get("key")):
+    if payload.get("save_as"):
+        binding = {}
+    if bench.dialogs and not binding.get("key"):
         with project_input():
             filename = project_stem(event) + ".project.json"
         name = bench.dialogs.asksaveasfilename(
@@ -673,14 +689,14 @@ def edit(campaign=None):
     g.edited = "edited" in form
     with project_input():
         event = json.loads(form["plan"])
-        if "recalculate" in form:
-            return recalculate_copy(
-                event, form["station"], form["recalculate"] == "installed"
-            )
         if bench.desktop and "desktop" in form:
             g.binding = json.loads(form["desktop"])
             if not isinstance(g.binding, dict):
                 abort(400, description="Expected a desktop project binding.")
+        if "recalculate" in form:
+            return recalculate(
+                event, form["station"], form["recalculate"] == "installed"
+            )
         if "adopt_astronomy" in form:
             event = dict(
                 editable_project(event),

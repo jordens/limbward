@@ -298,10 +298,11 @@ if (eventPlan) {
       stationKml(eventPlan, stations, guide, corridor),
       "station-map.kml",
     );
-  if (editable)
-    document.querySelector("#save-project").onclick = () =>
-      saveProject(eventPlan);
-  else
+  if (editable) {
+    for (const control of document.querySelectorAll("#project-actions button"))
+      control.onclick = () =>
+        saveProject(eventPlan, control.value === "save-as");
+  } else
     document.querySelector("#save-plan").onclick = () =>
       downloadProject(eventPlan);
 }

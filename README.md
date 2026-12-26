@@ -50,7 +50,7 @@ Select a stretch in Scout and calculate the station array. The quick global terr
 
 New arrays are lettered from the highest stellar ray at closest approach (A) to the lowest. Moving an instrument keeps its name. The tables and timeline follow the current ray-height order.
 
-Opening `event.json` on desktop saves your work beside it as `event.project.json`. For new projects and the example, choose a destination. Browser uploads open as copies. Reopen a recent file from **Saved projects**.
+On desktop, reopen a file from **Saved projects** and use **Save project** to keep working in that file. **Save as…** switches to a new file. When running with a project directory and no file dialog, **Save a copy** chooses a new filename there. Opening `event.json` starts a project beside it as `event.project.json`. Browser uploads open as copies.
 
 ## Prepare your own event
 
@@ -60,7 +60,7 @@ Under **Prediction details**, choose **Compare stellar solution…** to recalcul
 
 Otherwise open a file:
 
-- **Limbward JSON** opens Scout or, if stations are present, the station planner. A saved prediction opens with its original contacts. Choose **Recalculate a copy** to edit the stations in a new project.
+- **Limbward JSON** opens Scout or, if stations are present, the station planner. A saved prediction opens with its original contacts. If only the saved tables are available, choose **Recalculate** to edit the stations.
 - **Published text (.txt)** opens the Occult path or RASC annual event browser. Choose a stretch and confirm the stellar component. For an Occult path, enter the aperture height above the WGS84 ellipsoid. Limbward recalculates the local limit at that height, so applying the published height correction again would count it twice. [Example annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) · [Single-event Spica path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Spica catalogue solution](benchmarks/spica-2024.json)
 
 ### Preparing lunar terrain offline

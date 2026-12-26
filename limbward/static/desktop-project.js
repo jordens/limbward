@@ -3,7 +3,8 @@
 
 const storageMeta = document.querySelector('meta[name="desktop-project"]');
 let projectBinding = storageMeta ? JSON.parse(storageMeta.content) : null;
-const saveControl = document.querySelector("#save-project");
+const saveControl = document.querySelector("#project-actions");
+const saveAsControl = document.querySelector("#save-as");
 const saveStatus = document.querySelector("#save-status");
 let readState;
 let savedState;
@@ -16,6 +17,7 @@ function trackProject(read, initial = read()) {
   readState = read;
   savedState = unsaved ? null : JSON.stringify(initial);
   saveControl.disabled = false;
+  if (saveAsControl) saveAsControl.hidden = !projectBinding.key;
   projectChanged();
 }
 function projectChanged() {
@@ -81,6 +83,7 @@ async function saveProject(project, saveAs = false) {
     if (!response.ok) throw new Error(await response.text());
     const { key, version, path } = await response.json();
     projectBinding = { key, version };
+    saveAsControl.hidden = false;
     storageMeta.dataset.name = path.split(/[\\/]/).pop();
     storageMeta.dataset.destination = path;
     savedState = state;
@@ -90,15 +93,11 @@ async function saveProject(project, saveAs = false) {
   } catch (error) {
     saveStatus.textContent = "Could not save. " + error.message + " ";
     if (JSON.stringify(readState()) !== state) return;
+    if (storageMeta.hasAttribute("data-native")) return;
     const copy = document.createElement("button");
     copy.type = "button";
-    if (storageMeta.hasAttribute("data-native")) {
-      copy.textContent = "Save as…";
-      copy.onclick = () => saveProject(project, true);
-    } else {
-      copy.textContent = "Download a copy";
-      copy.onclick = () => downloadSnapshot(project, state);
-    }
+    copy.textContent = "Download a copy";
+    copy.onclick = () => downloadSnapshot(project, state);
     saveStatus.append(copy);
   } finally {
     saveControl.disabled = false;

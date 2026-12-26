@@ -104,6 +104,10 @@ button.primary:enabled:hover {
 }
 #project-actions {
   display: flex;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem;
@@ -118,8 +122,8 @@ button.primary:enabled:hover {
 .progress:not(:empty) + #project-actions {
   display: none;
 }
-#save-project {
-  flex: none;
+#save-status {
+  flex: 1 1 12rem;
 }
 .form-error:not(:empty) {
   display: block;

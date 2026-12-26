@@ -312,9 +312,12 @@ test("a saved scouting choice reopens and produces a reusable station project", 
     timeout: 45_000,
   });
   await saveAndOpen();
-  await page.getByRole("button", { name: "Recalculate a copy" }).click();
   await expect(longitude).toHaveValue(editedLongitude, { timeout: 45_000 });
   await expect(aperture).toHaveValue("84.42");
+  await aperture.fill("85.42");
+  await form.getByRole("button", { name: "Apply" }).click();
+  await saveAndOpen();
+  await expect(aperture).toHaveValue("85.42", { timeout: 45_000 });
 });
 
 test("cancel a failed station drag and restore the issued selection", async ({
@@ -583,7 +586,7 @@ test("station revisits reuse the report until the array changes", async ({
   await expect(page.locator("#coordinates input")).toHaveCount(0);
 });
 
-test("a failed copy keeps the selected station and original download", async ({
+test("a failed recalculation keeps the selected station and original download", async ({
   page,
 }) => {
   const bytes = await readFile("events/berlin.project.json");
@@ -608,7 +611,7 @@ test("a failed copy keeps the selected station and original download", async ({
   await expect(page.locator("#elevation-data")).toContainText("dl-de/by-2-0");
   await page.locator("#coordinates tr").last().locator("td").nth(1).click();
   await expect(last).toBeChecked();
-  await page.getByRole("button", { name: "Recalculate a copy" }).click();
+  await page.getByRole("button", { name: "Recalculate" }).click();
   await expect(page.getByRole("alert")).toContainText("finals2000A.all");
   await expect(last).toBeChecked();
   await expect(
@@ -723,12 +726,18 @@ test("a prepared prediction can update its astronomy and keep its array and camp
   await scout.close();
   await expect(page.getByLabel(/Aperture height/)).toBeVisible();
   await page.goto(savedPath);
-  await page.getByRole("button", { name: "Recalculate a copy" }).click();
   const aperture = page.getByLabel(/Aperture height/);
   await expect(aperture).toHaveValue(project.stations[0].height.toFixed(2));
+  await expect(page.locator("#prediction-credit")).toContainText(
+    project.prediction.provenance.computed_utc,
+  );
   const saving = page.waitForResponse((r) => r.url().endsWith("/save-project"));
+  await page.getByRole("button", { name: "Save a copy" }).click();
+  const duplicate = (await (await saving).json()).path;
+  expect(duplicate).not.toBe(original);
+  await expect(page.getByText("Saved " + duplicate)).toBeVisible();
   await page.getByRole("button", { name: "Save project" }).click();
-  const recalculated = (await (await saving).json()).path;
-  expect(recalculated).not.toBe(original);
+  await expect(page.getByText("Saved " + duplicate)).toBeVisible();
+  expect(JSON.parse(await readFile(duplicate, "utf8"))).toEqual(project);
   expect(JSON.parse(await readFile(original, "utf8"))).toEqual(project);
 });

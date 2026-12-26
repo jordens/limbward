@@ -79,9 +79,13 @@ class DesktopRequests(unittest.TestCase):
             session = SimpleNamespace(data_directory=Path(directory))
             example = create_app(session, [], None, None, ROOT).test_client()
             client = create_app(session, [path], None, None, ROOT).test_client()
+            desktop = DesktopProjects(Path(directory), [])
+            key = desktop.register(path)
+            offline = create_app(session, [], desktop, None, ROOT).test_client()
             for response in (
                 example.get("/berlin.project"),
                 client.get("/berlin.project"),
+                offline.get(f"/projects/{key}", base_url=LOCAL),
                 client.post(
                     "/plan?import",
                     data={"file": (BytesIO(path.read_bytes()), path.name)},

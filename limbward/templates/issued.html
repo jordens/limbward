@@ -6,6 +6,7 @@
     <a href="/">Events</a>
     <h1>{{ target_heading(project) }}</h1>
     <h2>Saved prediction</h2>
+    {% if desktop and desktop.name %}<p>{{ desktop.destination }}</p>{% endif %}
     {% if credit %}<p>{{ credit }}</p>{% endif %}
     <form method="post" action="/plan" id="issued-array" data-progress="Checking the saved inputs before recalculating station contacts…">
       <input type="hidden" name="plan" value="{{ project | tojson | forceescape }}">
@@ -29,9 +30,9 @@
       {% if error %}<p role="alert">{{ error }}</p>{% endif %}
       <button type="button" id="download-issued">Download project</button>
       {% if astronomy_changed %}
-        <button name="recalculate" value="installed">Recalculate a copy with installed astronomy</button>
+        <button name="recalculate" value="installed">Recalculate with installed astronomy</button>
       {% else %}
-        <button name="recalculate" value="saved">Recalculate a copy</button>
+        <button name="recalculate" value="saved">Recalculate</button>
       {% endif %}
     </form>
     {{ contacts | safe }}

@@ -25,11 +25,13 @@
       <aside class="workbench" aria-label="Current work">
         <output class="progress" aria-live="polite"></output>
         {% if project_actions | default(false) %}
-          <div id="project-actions">
+          <fieldset id="project-actions" disabled>
             <output id="save-status" data-contents="{{ project_actions }}" aria-live="polite"></output>
-            <button id="save-project" disabled
-                    {% if project_form is defined %}form="{{ project_form }}" value="save"{% else %}type="button"{% endif %}>{{ save_label }}</button>
-          </div>
+            <button id="save-project" value="save" {% if project_form is defined %}form="{{ project_form }}"{% else %}type="button"{% endif %}>{{ save_label }}</button>
+            {% if desktop %}
+              <button id="save-as" value="save-as" hidden {% if project_form is defined %}form="{{ project_form }}"{% else %}type="button"{% endif %}>{{ "Save as…" if desktop.native else "Save a copy" }}</button>
+            {% endif %}
+          </fieldset>
         {% endif %}
       </aside>
     {% endif %}
