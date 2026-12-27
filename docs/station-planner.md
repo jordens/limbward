@@ -11,7 +11,7 @@ Select the second R in [Berlin B’s sheet](https://jordens.github.io/limbward/)
 | R · reappearance | 63.964 | 02:20:03.964 |
 | D · disappearance | 64.897 | 02:20:04.897 |
 
-Compare the **0.933 s** flash with your exposure. **Peak −4.0 m** (skyline minus ray) gives just 4 m of clearance. [Diffraction can soften the whole flash](graze_geometry.md#illumination-and-the-recorded-signal).
+Compare the **0.933 s** flash with your exposure. **Peak −4.0 m** (skyline minus ray) means the star clears the ridge by at most 4 m. [What affects the recorded contrast?](graze_geometry.md#illumination-and-the-recorded-signal)
 
 Clipped intervals give minimum durations.
 

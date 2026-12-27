@@ -129,7 +129,7 @@ class StationContacts:
 def interval_notes(rows):
     intervals = [row["interval"] for row in rows if row["interval"]]
     if any(interval["shallow"] for interval in intervals):
-        yield "† Peak separation below one Fresnel length. Diffraction can shape the whole interval."
+        yield "† Peak separation below one Fresnel length. The flash or dip may have low contrast."
     if any(interval["sensitive"] for interval in intervals):
         yield "* The lunar crest-height trial could not follow at least one endpoint of this interval."
 
