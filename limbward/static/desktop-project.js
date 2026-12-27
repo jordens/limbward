@@ -29,12 +29,12 @@ function projectChanged() {
 }
 function projectStatus() {
   if (!unsaved) return storageMeta?.dataset.name || saveStatus.dataset.contents;
-  if (!storageMeta) return "Changes only in this tab";
-  const { destination } = storageMeta.dataset;
-  if (projectBinding.key) return "Changes not saved to " + destination;
-  if (storageMeta.hasAttribute("data-native"))
-    return "Changes only in this tab · Choose a file when saving";
-  return "Changes only in this tab · Save to " + destination;
+  if (
+    !storageMeta ||
+    (!projectBinding.key && storageMeta.hasAttribute("data-native"))
+  )
+    return "Unsaved";
+  return "Unsaved · " + storageMeta.dataset.destination;
 }
 document.addEventListener("formdata", (e) => {
   if (!e.target.elements.plan || e.target.target === "_blank") return;

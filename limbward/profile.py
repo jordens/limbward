@@ -65,15 +65,13 @@ def limb_key(ridge):
     if crests is not None and crests.get_cmap().name == "lunar_depth":
         limit = crests.get_clim()[1]
         notes.append(
-            f"The curve traces the skyline and dots mark interior crests. Colour gives depth from the lunar centre plane: blue {limit:g} km earthward, grey zero, red {limit:g} km starward."
+            f"Curve = skyline · dots = interior crests. Grey marks the lunar centre plane, blue {limit:g} km earthward, red {limit:g} km starward."
         )
     if any(line.get_gid() == "reference-sphere" for line in ridge.lines):
-        notes.append("The dotted curve is the reference sphere.")
+        notes.append("Dotted curve = reference sphere.")
     marks = {c.get_gid() for c in ridge.collections}
     if "sunlight" in marks:
-        notes.append(
-            "Gold marks directly sunlit terrain. Grey shading marks unresolved solar visibility."
-        )
+        notes.append("Gold marks direct sunlight, grey shading uncertain illumination.")
     return " ".join(notes)
 
 

@@ -27,13 +27,12 @@
           </tbody>
         </table>
       </div>
-      <p>Recalculating uses current astronomy and may change contact times. The saved prediction stays unchanged until you save.</p>
       {% if error %}<p role="alert">{{ error }}</p>{% endif %}
       <button type="button" id="download-issued">Download project</button>
       {% if replace_terrain %}
         <button name="recalculate" value="auto">Recalculate with automatic terrain</button>
       {% else %}
-        <button name="recalculate">Recalculate</button>
+        <button name="recalculate">Recalculate with current data</button>
       {% endif %}
     </form>
     {{ contacts | safe }}

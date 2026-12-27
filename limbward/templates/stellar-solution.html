@@ -19,13 +19,10 @@
           {% endfor %}
         </fieldset>
       {% else %}
-        {% if candidates == [] %}<p>ESA lists no DR4 counterpart. Verify the component before entering its designation.</p>{% endif %}
+        {% if candidates == [] %}<p>ESA lists no DR4 counterpart.</p>{% endif %}
         <label>Gaia designation of the observed component
           <input name="designation" placeholder="Gaia DR4 or DR3 followed by source ID" required>
         </label>
-      {% endif %}
-      {% if event.get("observations") %}
-        <p>Recorded UTCs and observing sites carry over. The observed limb is reduced again with the selected solution.</p>
       {% endif %}
       <button>Recalculate as a new project</button>
     </form>

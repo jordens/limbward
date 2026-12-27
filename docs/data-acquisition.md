@@ -59,7 +59,7 @@ python -m limbward.predict events/berlin.project.json replay.project.json --proj
 
 Replay and [reduction](#compare-a-recording) verify the issued inputs and use the daily Earth orientation values in `prediction.provenance.orientation`. The project carries the forecast and its uncertainties across data updates. New calculations in the planner use the installed tables.
 
-Limbward retrieves missing reference kernels and public lunar crops and checks their hashes. Keep custom rasters and the original crop for offline use or if a provider revises its data. A project issued before Earth orientation was embedded can still display its contacts. **Recalculate** makes a new prediction.
+Limbward retrieves missing reference kernels and public lunar crops and checks their hashes. Keep custom rasters and the original crop for offline use or if a provider revises its data. Projects without embedded Earth orientation still display saved contacts but lack the values needed for replay.
 
 A saved aperture needs no fresh height lookup for timing. To repeat the height or obstruction check, keep the survey, geoid and any transformations. For a published path keep the original file to verify its digest and selected annual entry.
 

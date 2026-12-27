@@ -127,7 +127,7 @@ function choose(entry, row) {
   const link = field("scout");
   link.hidden = !entry;
   if (!entry) {
-    field("position").textContent = "Select a visible track for its local UTC.";
+    field("position").textContent = "Select a point on a track for UTC.";
     return;
   }
   const { star, limit } = entry;
@@ -266,6 +266,7 @@ function rebuild() {
   }
   body.replaceChildren(fragment);
   const count = entries.length;
+  field("detail").hidden = !count;
   field("count").textContent =
     count +
     (count === 1 ? " track" : " tracks") +

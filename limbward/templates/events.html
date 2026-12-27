@@ -6,10 +6,9 @@
 {% block content %}
   <main>
     <h1>Grazing lunar occultations</h1>
-    <p>Compare observing sites and predict when a star disappears and reappears at the lunar limb.</p>
     <nav aria-label="Find an event">
       <a href="/new">New project</a> from a star and approximate time<br>
-      <a href="https://jordens.github.io/limbward/calendars/">Browse occultation calendars ↗</a> by date and region
+      <a href="https://jordens.github.io/limbward/calendars/">Browse occultation calendars ↗</a>
     </nav>
     <form action="/plan?import" method="post" enctype="multipart/form-data" data-progress="Reading the event and station data…">
       {% if native %}

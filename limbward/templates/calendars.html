@@ -7,7 +7,7 @@
   <main>
     <h1>Lunar graze calendars</h1>
     <h2>{{ year }}</h2>
-    <p>Stars through magnitude {{ faintest }}. Choose a region, then pan or zoom to your observing area.</p>
+    <p>Stars through magnitude {{ faintest }}</p>
     <ul>
       {% for region, path, (west, south, east, north) in regions %}
         <li><a href="{{ path }}">{{ region }}</a> · {{ south }}° to {{ north }}° latitude, {{ west }}° to {{ east }}° longitude</li>

@@ -7,7 +7,7 @@
     <figcaption>
       {% if limb_key %}<p>{{ limb_key }}</p>{% endif %}
       {{ caption }}
-      {% if count_reference is not none %}The count ruler gives crossings of a horizontal cut through the selected skyline. Its station guides use ray heights at axis angle {{ "%.3f"|format(count_reference[0]) }}°.{% endif %}
+      {% if count_reference is not none %}The ruler counts skyline crossings at constant height. Station guides use ray heights at axis angle {{ "%.3f"|format(count_reference[0]) }}°.{% endif %}
     </figcaption>
   </figure>
 </section>
@@ -30,7 +30,7 @@
         {{ comparison | safe }}
       </div>
       <figcaption>
-        Solid curves show predicted skylines and dashed curves show stellar rays. Ticks place the ray at a recorded disappearance (down) or reappearance (up). The radial residual is ray height minus skyline height at the recorded UTC. Vertical bars span this residual over the reported timing uncertainty.
+        Solid lines show predicted skylines, dashed lines stellar rays. Ticks mark recorded disappearances (down) and reappearances (up). Radial residual = ray − skyline at the recorded UTC. Bars span the residual over the reported timing uncertainty.
       </figcaption>
     </figure>
   </section>

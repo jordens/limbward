@@ -444,9 +444,7 @@ def profile_caption(campaign, *, separate_tracks=False):
             if field_station
             else "the reference stellar ray"
         )
-        notes.append(
-            f"Zero follows {ray}. Terrain above a station’s ray hides the star."
-        )
+        notes.append(f"Zero follows {ray}.")
         if track := campaign.get("axis_angle_track"):
             time, angle = np.asarray(track).T
             if time[-1] > time[0]:
@@ -458,28 +456,22 @@ def profile_caption(campaign, *, separate_tracks=False):
                     / (time[-1] - time[0])
                 )
                 notes.append(
-                    f"Mean along-limb scan speed on the reference circle is {speed:,.0f} m/s over the plotted interval."
+                    f"Mean scan speed along the reference circle is {speed:,.0f} m/s."
                 )
         if campaign.get("station_limb_tracks"):
             if separate_tracks:
-                notes.append(
-                    "The separate station-track panel uses height above the reference sphere."
-                )
+                notes.append("Station tracks use height above the reference sphere.")
             elif len(campaign["stations"]) > 1:
-                notes.append(
-                    "Dashed tracks show the other stations’ rays at matching lunar axis angles."
-                )
+                notes.append("Dashed rays align by lunar axis angle.")
             notes.append(
-                "Ticks mark each station’s predicted contacts. The number beside its timeline row counts those contacts."
+                "Ticks mark predicted contacts. Each timeline row gives the station’s contact count."
             )
     if any("dark" in site for site in campaign["stations"]):
-        notes.append(
-            "Timeline bars show when each station’s own skyline hides the star."
-        )
+        notes.append("Bars show occultations at each station.")
     elif placement := campaign.get("placement"):
         notes.append(placement)
     if any(any(site.get("clipped", [])) for site in campaign["stations"]):
-        notes.append("Arrowheads mark intervals continuing beyond the time window.")
+        notes.append("Arrowheads mark clipped intervals.")
     if campaign.get("event", {}).get("observations"):
         notes.append(
             "Observed rows show reported intervals. Recording coverage between them is unknown."

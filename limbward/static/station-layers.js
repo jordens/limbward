@@ -120,7 +120,7 @@ function addStationLayers(map, { roads, landmarks, missing_landmarks, event }) {
     offline.addTo(map);
     if (!roads && !hasLandmarks)
       status.textContent =
-        "Station overlay only. Open this sheet over HTTP for the street map.";
+        "No offline map. Use the OpenStreetMap pin when online.";
   }
   if (missing_landmarks.length) {
     const note = document.createElement("p");

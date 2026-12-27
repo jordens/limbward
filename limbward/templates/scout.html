@@ -12,10 +12,10 @@
     {% include "reported-stations.html" %}
     {% set assumed = event.star.get("provenance", {}).get("assumed", []) %}
     {% if "pm_ra_cosdec_mas_yr" in assumed and "pm_dec_mas_yr" in assumed %}
-      <p>This track uses the catalogue position at epoch {{ event.star.epoch_year }} with zero proper motion.</p>
+      <p>Catalogue epoch {{ event.star.epoch_year }} · zero proper motion assumed</p>
     {% endif %}
   {% endwith %}
-  <p>Select a stretch along the smooth-Moon graze limit. Times show closest approach (UTC).</p>
+  <p>Smooth-Moon graze limit · closest approach (UTC)</p>
   <div id="map" aria-label="Regional graze limit"></div>
   <span id="map-status" role="status"></span>
   <div class="controls selection">

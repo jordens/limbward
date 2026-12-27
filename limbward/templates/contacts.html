@@ -17,7 +17,7 @@
           </thead>
         {% else %}
           {% set contact_columns = 2 + angles + rates %}
-          {% if epoch or angles or rates %}<caption>{% if epoch %}Reception times in seconds from {{ epoch }}. {% endif %}{% if angles %}Axis angles increase eastward from projected lunar north. {% endif %}{% if rates %}Radial rate is the change in skyline height relative to the stellar ray, positive as the skyline rises across the star.{% endif %}</caption>{% endif %}
+          {% if epoch or angles or rates %}<caption>{% if epoch %}Reception times in seconds from {{ epoch }}. {% endif %}{% if angles %}Axis angles increase eastward from projected lunar north. {% endif %}{% if rates %}Positive radial rate means the skyline rises relative to the star.{% endif %}</caption>{% endif %}
           <thead>
             <tr>
               <th rowspan="2" scope="col">Station</th>
@@ -80,6 +80,6 @@
     </div>
     {% if compact %}<output id="contact-utc" class="screen-only">Select a time for UTC.</output>{% endif %}
     {% for note in notes %}<p class="table-note">{{ note }}</p>{% endfor %}
-    <p class="table-note">D disappearance, R reappearance. {% if extrema %}Peak is skyline minus ray at greatest sampled separation, positive in darkness and negative in clear sky.{% endif %}</p>
+    <p class="table-note">D disappearance, R reappearance. {% if extrema %}Peak = skyline − ray at greatest sampled separation (+ dark, − clear).{% endif %}</p>
   {% endif %}
 </section>
