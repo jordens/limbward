@@ -14,13 +14,12 @@ from pathlib import Path
 import erfa
 import numpy as np
 
-from limbward.fetch import default_data_directory, fetch
+from limbward.fetch import DownloadError, default_data_directory, fetch
 from limbward.occult import annual_paths
 from limbward.survey import MAP_ROW_SCALE
 
-REFERENCE = {
-    "https://occultations.org/publications/rasc/2026/nam26grz.txt": "6da3952c36f50e5cb7af5cb9e2db2d68d91d8982d4708c2c4467b423e64c9c7b"
-}
+REFERENCE = "occultations.org/publications/rasc/2026/nam26grz.txt"
+SHA256 = "6da3952c36f50e5cb7af5cb9e2db2d68d91d8982d4708c2c4467b423e64c9c7b"
 
 
 def compare(calendar, publication):
@@ -151,7 +150,11 @@ if __name__ == "__main__":
         compare(args.calendar, args.publication)
     else:
         data = default_data_directory()
-        fetch(data, files=REFERENCE)
+        try:
+            fetch(data, files={f"https://{REFERENCE}": SHA256})
+        except (DownloadError, ValueError) as error:
+            print(f"{error}. Trying the publisher’s www address.", flush=True)
+            fetch(data, files={f"https://www.{REFERENCE}": SHA256})
         coverage = compare(args.calendar, data / "nam26grz.txt")
         if coverage != (146, 3487):
             raise SystemExit(f"Expected 146 limits and 3487 positions, got {coverage}")

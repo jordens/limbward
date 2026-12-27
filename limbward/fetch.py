@@ -127,7 +127,8 @@ def fetch(directory, names=None, *, files=FILES):
                         urlopen(address, timeout=90) as source,
                         temporary.open("wb") as output,
                     ):
-                        size = getattr(source, "headers", {}).get("Content-Length", "")
+                        headers = getattr(source, "headers", {})
+                        size = headers.get("Content-Length", "")
                         total = int(size) if size.isdigit() else None
                         while chunk := source.read(256 * 1024):
                             output.write(chunk)
@@ -148,8 +149,13 @@ def fetch(directory, names=None, *, files=FILES):
                         ) from error
                     print(f"{address}: {error}. Trying {sources[-1]}", flush=True)
             report(f"Verifying {target.name}")
-            if digest(temporary) != expected:
-                raise ValueError(f"{target.name}: source digest changed at {address}")
+            actual = digest(temporary)
+            if actual != expected:
+                raise ValueError(
+                    f"{target.name}: source digest changed at {address} "
+                    f"({headers.get('Content-Type', 'unknown type')}, "
+                    f"{temporary.stat().st_size} bytes, SHA-256 {actual}, expected {expected})"
+                )
             temporary.replace(target)
 
 
