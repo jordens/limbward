@@ -2,30 +2,12 @@
 
 ## Replay a fixed-site comparison
 
-For an expedition with an issued station project and an IOTA 2008 lunar report, select the catalogue identifier as printed in the report. The station link codes must identify the corresponding project apertures. This command uses their saved positions, heights and predicted contact UTCs.
+[Reduce a recording](../docs/data-acquisition.md#compare-a-recording) to compare your own observations. For each observer, Limbward admits only ordered same-kind pairs within `--gate` seconds, maximizes the pair count, then minimizes their total absolute time difference. [Needleman & Wunsch (1970), dynamic programming for sequence alignment](https://www.sciencedirect.com/science/article/pii/0022283670900574)
 
-Reduction checks the issued input fingerprint. If a project predates that check, preserve the original and issue a new prediction to a separate file for the comparison.
-
-```sh
-limbward reduce expedition.project.json observations.dat --iota-target S109952 --output reduction
-```
-
-The CSV preserves the reported kind and UTC for every contact. To review a classification, edit the adopted kind in a copy and run `limbward reduce expedition.project.json reviewed.csv --output reviewed-reduction`. The SVG shows ray minus skyline at every observation and observed minus calculated time for matched contacts. The optional CSV column `time_accuracy_s` supplies the reported timing tolerance in seconds.
-
-The matcher uses ordered sequence alignment: skip either contact, or pair them and extend the best alignment of the preceding contacts. For each observer, Limbward admits only same-kind pairs within `--gate` seconds, maximizes the pair count, then minimizes their total absolute time difference. [Needleman & Wunsch (1970), dynamic programming for sequence alignment](https://www.sciencedirect.com/science/article/pii/0022283670900574)
-
-From the checkout, prepare the terrain and replay both Paint Rock instruments. Set `LIMBWARD_DATA` to use a specific cache for both commands. [Benchmark results](README.md) · [Test](../tests/test_observed_contacts.py)
+[Prepare the Paint Rock report](../docs/data-acquisition.md#prepare-a-calculation), then run the [two-instrument test](../tests/test_observed_contacts.py) and plot limb heights at recorded UTCs. [Benchmark results](README.md)
 
 ```sh
-python -m limbward.fetch --event benchmarks/paint-rock-2024.json
 python tests/test_observed_contacts.py PaintRock
-```
-
-For a plot of measured limb heights against the predicted skyline at the recorded UTCs:
-
-```sh
-mkdir -p build
-python -m limbward.predict benchmarks/paint-rock-2024.json build/paint-rock.json
 python -m limbward.planner build/paint-rock.json build/paint-rock.svg --comparison
 ```
 
@@ -58,19 +40,9 @@ Haymes’ photometry is also archived. B/occ sequences 5958 and 5959 cover 19:16
 
 ## State and sequence comparison on three arrays
 
-The state score counts seconds of disagreement at a fixed aperture. Score the
-interval between adjacent original, eligible, oppositely labelled contacts.
-Exclude intervals with a component label on either endpoint. Recording
-boundaries, blinks, rejected timings and unknown phenomena interrupt support.
-The total is telescope-seconds summed over the recording streams.
-Acquisition before the first and after the last contact is outside this score.
-All runs use the recorded site and time, with no fitted offsets.
+Sum the time when predicted and recorded states differ across telescopes, without fitting offsets. Score only adjacent eligible D/R or R/D pairs in the original sequence. Component labels, blinks, rejected timings, unknown phenomena and recording boundaries break continuity.
 
-On this support, disagreement is the duration of the symmetric difference of
-observed and predicted dark intervals. A single flash of width w shifted by d
-contributes 2 min(|d|, w) seconds if both versions lie inside the window.
-A missing flash contributes only w. This is why complete-flash counts matter
-alongside the two directions of state error.
+For an isolated flash of width *w* shifted by *d*, disagreement is twice the smaller of the absolute shift and *w* when both flashes lie inside the window. Missing the flash entirely costs only *w*. Count complete flashes separately.
 
 | Target | Scored time | Global grid disagreement | 60 m grid disagreement |
 |---|---:|---:|---:|
@@ -78,14 +50,7 @@ alongside the two directions of state error.
 | ZC 2223, 2018 south | 1,662.36 s | 122.64 s | 5.92 s |
 | SAO 77604, 2023 north | 200.26 s | 17.86 s | 2.00 s |
 
-The timing audit compares reciprocal nearest neighbours with two ordered,
-same-kind rules. One maximizes the pair count within a 1 s gate. The other
-minimizes the cost of inserting, deleting or moving contacts, adapting the
-Victor–Purpura metric to labelled events. A 1 s move costs as much as a deletion
-and an insertion together. This scale is a benchmark choice. The two ordered rules
-give the same counts for all six replays. For example, 2014 records 474658 and
-474659 are successive reappearances explicitly identified as the faint and
-bright components. Both interrupt single-ray association.
+The timing audit compares reciprocal nearest neighbours with two ordered same-kind rules. Maximizing pairs within 1 s and minimizing Victor–Purpura edit cost give the same counts in all six replays when a 1 s move costs one deletion plus one insertion. Both exclude the successive faint and bright component reappearances in 2014 records 474658 and 474659.
 
 Changing the edit break-even scale from 0.5 to 2 s raises the 2014
 coarse-grid flash count from 0 to 9, compared with 49 to 51 on the fine
@@ -112,9 +77,7 @@ bright intervals across short observed disappearances. Removing the
 reported timing tolerance from both ends of each scored interval leaves
 1.47 s of missed dark time and zero extra dark time in 198.70 s. The model
 stays bright throughout three such dark interiors and adds no complete
-geometric flash wholly within a dark interior. This
-interior score is conditional on the stated timing tolerance; it is not a
-confidence interval. Halving the time step from at most 50 to 25 ms preserves
+geometric flash wholly within a dark interior. This score depends on the stated tolerance. Halving the time step from at most 50 to 25 ms preserves
 all pair and flash counts and changes total disagreement by about 1 ms.
 Mean absolute O−C over the 27 paired contacts is 0.057 s.
 

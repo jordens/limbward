@@ -29,9 +29,7 @@ These fixed-site replays used 60 m terrain and standard air, with no fitted cloc
 
 At South Leigh in 2017, the published forecast and video disagreed on the star’s visibility for 30.373 s. In Limbward, changing only the global grid to the 60 m grid cut disagreement from 11.622 s to 0.490 s. Changing only the stellar catalogue from Gaia to Hipparcos on the fine grid raised it to 2.192 s. The archived forecast’s exact stellar solution is unknown, which limits attribution of the difference between programs. [Scoring window](observations.md#south-leigh)
 
-Tunstall shows the limit of a geometric contact prediction. Standard air introduced a 0.043 s dip in the refined replay. The modelled skyline covered the ray by just 0.50 m, against a 10.3 m Fresnel length. At that scale, diffraction and camera exposure matter for whether a geometric crossing registers on video. [Atmosphere, sampling and exposure](tunstall.md#what-changes-the-prediction)
-
-[Replay a fixed-site comparison](observations.md#replay-a-fixed-site-comparison) · [Spica path and component checks](observations.md#spica)
+[Atmosphere, sampling and exposure](tunstall.md#what-changes-the-prediction) · [Replay a fixed-site comparison](observations.md#replay-a-fixed-site-comparison) · [Spica path and component checks](observations.md#spica)
 
 ## Regional graze search
 
@@ -42,4 +40,4 @@ limbward search --year 2026 --bbox=-170,15,-50,75 --output north-america.html
 python benchmarks/survey.py north-america.html
 ```
 
-CI runs this comparison on pushes and pull requests. The benchmark caches a checksum-pinned copy of the published table and requires all 3,487 positions across the 146 limits to fall within 20 km of a matching track.
+The benchmark requires every published position to fall within 20 km of a matching track.

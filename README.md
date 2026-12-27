@@ -2,31 +2,17 @@
 
 During a lunar graze, a star skims the Moon’s apparent edge (the limb). Lunar ridges can hide and reveal the star several times. Limbward helps you place telescopes and predict those contacts at each station.
 
-[How Limbward calculates a station contact](docs/graze_geometry.md#the-station-prediction) · [Identify the inputs and software behind an issued forecast](docs/data-acquisition.md#tracing-an-issued-prediction)
+- **Observing?** Open [station B’s field sheet](https://jordens.github.io/limbward/) for the Berlin graze on 2026-12-30 and [read a contact](docs/station-planner.md#read-a-field-sheet). A downloaded field sheet works offline.
+- **Planning?** Browse the [2027 regional lunar graze calendars](https://jordens.github.io/limbward/calendars/) or try the [planning examples](events/README.md). [Place stations and issue field sheets](docs/station-planner.md#place-stations).
+- **Have recordings?** [Compare observed contacts with the issued prediction](docs/station-planner.md#reduce-a-recording).
 
-## Find a graze
+## Run the planner
 
-Browse the [2027 regional lunar graze calendars](https://jordens.github.io/limbward/calendars/). You can also generate a calendar for your own region and interval.
+**From a packaged build**, run the Windows x64 installer and open Limbward from Start. On Linux, run `pipx install ./limbward-0.1.0-py3-none-any.whl` with the downloaded filename, then `limbward --open`. [Manual build artifacts](https://github.com/jordens/limbward/actions/workflows/test.yml?query=event%3Aworkflow_dispatch) · [Releases](https://github.com/jordens/limbward/releases)
 
-```sh
-limbward search --year 2027 --bbox=-12,35,45,72 --output europe-2027.html
-```
+**From a checkout** with Python 3.11 or later, use the commands for your platform.
 
-Pan or zoom to list tracks in view. Click a track to read its local UTC, then choose **Download event for Scout** to plan stations for that stretch.
-
-The regional calendars open at magnitude 7 and include stars through magnitude 8. Reopening a region resumes your search area and observing filters. Bookmark or copy the map address to preserve the displayed magnitude as well. **Reset view** restores the regional overview.
-
-The box is west, south, east, north in degrees. Use `--start` and `--end` for a shorter UTC interval (end exclusive). The default catalogue limit is **V ≤ 6.5**. Set `--max-vmag` to change it. The calendar’s **Coverage and observing cuts** section explains the filters.
-
-The first search caches the DE440s ephemeris and a fixed edition of the XZ80Q zodiacal star catalogue (about 74 MiB together). Later searches reuse those files and the installed Earth-orientation table. Use `--data` for another cache or `--catalogue` for a local CDS-format `xz80q.dat`. The calculated limits use a spherical lunar limb and zero WGS84 ellipsoidal height for regional scouting. Check flagged double stars and the chosen component before station planning. [Catalogue and field definitions](https://cdsarc.cds.unistra.fr/viz-bin/cat/I/291) · [Regional benchmark](benchmarks/README.md#regional-graze-search)
-
-## First use
-
-**If you received a field sheet**, open the HTML named for your station. It works offline. The timeline shows the array on one UTC scale. Select a contact time to highlight the crossing on the limb, timeline and terrain map. [Profile coordinates](docs/graze_geometry.md#angular-coordinates-on-the-station-profile) · [Timing uncertainties](docs/graze_geometry.md#uncertainty-on-the-stellar-cut)
-
-Preview [station B’s field sheet](https://jordens.github.io/limbward/) for the Berlin graze on 2026-12-30, calculated on native 60 m lunar terrain. Open the [Berlin station project](events/berlin.project.json) in the planner to explore and edit all seven sites. The [planning examples](events/README.md) include two more grazes to scout.
-
-**From a checkout** (Python 3.11 or later), use PowerShell on Windows:
+Windows PowerShell
 
 ```powershell
 py -3 -m venv .venv
@@ -34,7 +20,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\limbward --open
 ```
 
-On Linux or macOS:
+Linux or macOS
 
 ```sh
 python3 -m venv .venv
@@ -42,51 +28,26 @@ python3 -m venv .venv
 .venv/bin/limbward --open
 ```
 
-**From a packaged build**, run the Windows x64 installer and open Limbward from Start. On Linux, run `pipx install ./limbward-0.1.0-py3-none-any.whl` with the downloaded filename, then `limbward --open`. [Manual build artifacts](https://github.com/jordens/limbward/actions/workflows/test.yml?query=event%3Aworkflow_dispatch) · [Releases](https://github.com/jordens/limbward/releases)
+The planner opens in your browser. Choose **Open saved prediction** to inspect Berlin’s seven stations or **Plan another array** to scout new sites. The console shows the address if you close the tab. Press Ctrl+C in the console to quit.
 
-The planner opens in your browser. Choose **Open saved prediction** to inspect Berlin’s seven stations or **Plan another array** to scout new sites. To resume your own work, choose **Open event or project…**. The console shows the address if you close the tab. Press Ctrl+C in the console to quit.
+## Reference
 
-Select a stretch in Scout and calculate the station array. The quick global terrain preview can miss brief reappearances. Place the stations at accessible sites and check each aperture height and sightline. Moving a pin preserves a measured height or updates a terrain estimate for the new site. Save the project to resume editing and export each observer’s station field sheet for offline use. [Reading the station planner](docs/station-planner.md) · [Station heights](docs/data-acquisition.md#station-coordinates-and-heights-in-external-views)
-
-New arrays are lettered from the highest stellar ray at closest approach (A) to the lowest. Moving an instrument keeps its name. The tables and timeline follow the current ray-height order.
-
-On desktop, reopen a file from **Saved projects** and use **Save project** to keep working in that file. **Save as…** switches to a new file. When running with a project directory and no file dialog, **Save a copy** chooses a new filename there. Opening `event.json` starts a project beside it as `event.project.json`. Browser uploads open as copies.
-
-## Prepare your own event
-
-Choose **New project** and enter a target and approximate UTC (`YYYY-MM-DD HH:MM`). Use a ZC or XZ number for the lunar catalogue, including bright stars without a Gaia counterpart. For an SAO number, `SAO 138464` requests Gaia DR3 via SIMBAD and `XZ80Q SAO 138464` requests XZ80Q. You can also select a loaded solution or enter a Gaia DR3 or DR4 designation. Bare numeric IDs select DR3. Leave the position blank for a worldwide search within one hour, or enter coordinates for a local stretch.
-
-Under **Prediction details**, choose **Compare stellar solution…** to recalculate the same apertures for another component. The original stays open for comparison.
-
-Otherwise open a file:
-
-- **Limbward JSON** opens Scout or, if stations are present, the station planner. A saved prediction opens with its original contacts. If only the saved tables are available, choose **Recalculate** to edit the stations.
-- **Published text (.txt)** opens the Occult path or RASC annual event browser. Choose a stretch and confirm the stellar component. For an Occult path, enter the aperture height above the WGS84 ellipsoid. Limbward recalculates the local limit at that height, so applying the published height correction again would count it twice. [Example annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) · [Single-event Spica path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Spica catalogue solution](benchmarks/spica-2024.json)
-
-### Preparing lunar terrain offline
-
-While online, calculate the station array, or warm the cache for a particular event from the command line:
-
-```sh
-python -m limbward.fetch --event events/berlin.project.json
-```
-
-Add `--height-errors` for the polar height-uncertainty grid. [Cache location, transfer and recovery](docs/data-acquisition.md#file-placement-and-cleanup)
-
-For batch prediction and export from an activated environment:
-
-```sh
-mkdir -p build
-python -m limbward.predict station-plan.json build/prediction.json
-python -m limbward.planner build/prediction.json build/field.html
-```
-
-For station measurements in a portable project, run `python -m limbward.predict station-plan.json result.project.json --project-only`. Open the result in the planner to continue editing.
-
-[Published observations and forecast comparisons](benchmarks/README.md) · [Geometry and numerical methods](docs/graze_geometry.md) · [BSD 2-Clause licence](LICENSE) · [Third-party notices](NOTICE.md)
+- [Observer manual](docs/station-planner.md) · [Resume a saved project](docs/station-planner.md#resume-a-project)
+- [Prepare offline data, run a batch prediction or trace an issued forecast](docs/data-acquisition.md)
+- [Geometry and numerical methods](docs/graze_geometry.md) · [Published observations and forecast comparisons](benchmarks/README.md)
+- [BSD 2-Clause licence](LICENSE) · [Third-party notices](NOTICE.md)
 
 ## Development checks
 
-Install the development tools with `python -m pip install --group lint` and `npm ci`. Run `npm run review:complexity` in the activated environment to locate long parameter lists and branching hotspots in the planner.
+In the activated checkout environment, run
 
-From the activated Python environment, run `python -m limbward.fetch` for the reference kernels and global terrain, then `python -m unittest discover -s tests`. For browser tests run `npx playwright install --no-shell chromium` and `npm run test:browser`. Set `CHROME_BIN` to use an installed Chromium executable.
+```sh
+python -m pip install --group lint
+npm ci
+python -m limbward.fetch
+python -m unittest discover -s tests
+npx playwright install --no-shell chromium
+npm run test:browser
+```
+
+Set `CHROME_BIN` to use an installed Chromium. Run `npm run review:complexity` to find long parameter lists and branching hotspots.

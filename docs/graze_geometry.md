@@ -71,7 +71,7 @@ In lunar coordinates the projected body is \(P_u K\), where \(u=B(t_m)^Ts\). Sta
 
 A sky image uses perspective. In lunar coordinates \(o=B^T(O-M)\), a smooth surface point \(y\) with normal \(n\) lies on a candidate apparent contour when \(n\cdot(y-o)=0\). For a sphere this gives \(y\cdot o=R^2\) and apparent angular radius \(\arcsin(R/|o|)\). The same sphere projects into the stellar shadow plane as a disk of radius \(R\).
 
-On the station limb plot the stellar ray defines zero height. The reference sphere therefore traces \(R_0-|p(t)|\). Subtracting this curve from the skyline gives the projected relief above the sphere. The terrain map locates the crest attaining the skyline at each sampled time. Its depth can jump when two ridges exchange dominance. Each map stroke spans one time cell at its sampled depth angle, with a separate stroke for the next winner.
+On the station limb plot the stellar ray defines zero height. The reference sphere therefore traces \(R_0-|p(t)|\). Subtracting this curve from the skyline gives the projected relief above the sphere.
 
 ### Combining stations on a limb profile
 
@@ -148,7 +148,7 @@ For one instrument and reception time let \(p>0\) be the ray's impact distance, 
 
 Each occupied depth interval has an Earthward edge (blue) and a starward edge (red). The map shows every crossing bracketed by adjacent known samples. Only a transition between an empty and an occupied cut changes stellar visibility. At a tangency the two edges coincide.
 
-The map samples each meridian at up to 60 m spacing in depth and interpolates its crossings linearly in angle. Successive meridians target the same spacing along the scan. Each stroke spans one time cell at its sampled depth angle. The black stroke locates the maximum projected height, even during a bright interval. A dashed connector at the shared time-cell boundary shows the change between consecutive winning depths. The winner can switch ridges while both sets of edges persist; the exact switch time lies between the samples. The contact markers use the station solver’s crest at the contact epoch.
+The black stroke marks the highest projected crest, even during a bright interval. A dashed connector marks a change of winning depth between samples. Two ridges can exchange dominance while both sets of edges persist. The contact markers use the crest at the contact epoch.
 
 ## From the shadow plane to the ground
 
@@ -165,9 +165,9 @@ To hold \(p\) fixed, a site's total displacement must be parallel to \(s\). Rais
 
 ## Regional scouting map
 
-The dashed line is the smooth grazing limit at the reference ellipsoidal height. For each tick epoch \(T\), solve \(|p(g,T)|=R_0\) and \(p(g,T)\cdot\partial_t p(g,T)=0\) for the site's longitude and latitude. A centred four-second chord estimates the velocity for a stationary Earth-fixed instrument. Newton updates use both ground coordinates. The displayed length sums consecutive ground segments over the chosen regional time window. The UTC labels give the local epoch of minimum separation.
+At each epoch \(T\), the smooth grazing limit at the reference ellipsoidal height satisfies \(|p(g,T)|=R_0\) and \(p(g,T)\cdot\partial_t p(g,T)=0\) for an Earth-fixed aperture \(g\). The dashed line joins these positions. Its UTC labels give local closest approach.
 
-At seven locations along that line, calculate a full terrain profile over the local observing window. On each transect, take the widest connected range meeting the station-placement crossing threshold. Interpolate the two offset boundaries in metres along the track, then displace along the local ground normal. This shaded strip guides road scouting. The direct station timelines give contact counts at chosen sites, including sites between adjacent sampled transects. A site at a different height can see a different sequence.
+The shaded strip interpolates the widest connected range meeting the contact threshold on each sampled transect. At an intermediate site or another height, use the station calculation for the contact sequence.
 
 ## The distance–time diagram
 
@@ -203,8 +203,6 @@ At reception time \(t_i\), station \(i\) samples limb angle \(\alpha_i(t_i)\).
 Aligning that contact with the selected station’s skyline assigns it the scan
 coordinate \(t_0(\alpha_i(t_i))\), wherever the selected scan has a unique
 inverse. Its predicted UTC still comes from station \(i\)’s own clearance root.
-On the lunar terrain map, the time ticks locate the selected ray at zero depth.
-Points on the same ray can have different projected horizontal coordinates.
 
 ## Contact timing and observed topography
 
@@ -212,9 +210,9 @@ For a straight pass with constant transverse speed \(v\), \(b_i(t)=\sqrt{b_0^2+v
 
 The shared skyline note compares each other station's predicted contact height with the selected skyline interpolated at the same axis angle. It reports the largest absolute difference within their common coverage. This measures agreement at the sampled contacts and includes interpolation in the plotted tracks and skyline. A bound between contacts would require comparing the two envelopes throughout the common scan.
 
-For instrument i, centre the sampling window on its own closest approach. Solve for intervals in local elapsed seconds, then add the site's centre epoch minus the common chart epoch. This translation preserves every contact in UTC when the active site changes. A negative clearance at a window endpoint marks an interval continuing beyond the sampled range. Its displayed duration is a lower bound.
+Each station’s window centres on its own closest approach. Negative clearance at either endpoint gives a lower bound on the dark interval’s duration.
 
-The active station's relief trace is \(-C(g_i,t)=L(t,\alpha_i)-|p_i|\) in shadow-plane metres. A peak above zero puts the stellar ray inside the terrain envelope. Both skyline panels use the same vertical distance per kilometre. The moving ray samples a changing position angle. Its trace contains both topography and smooth track curvature.
+The active station's relief trace is \(-C(g_i,t)=L(t,\alpha_i)-|p_i|\) in shadow-plane metres. A peak above zero puts the stellar ray inside the terrain envelope. The moving ray samples a changing position angle. Its trace contains both topography and smooth track curvature.
 
 Write signed clearance \(C(t,x)\) positive outside the body. A simple root with \(C_t<0\) is a disappearance, one with \(C_t>0\) a reappearance. Window-edge visibility handles clipped intervals. Let \(x\) be transect distance, \(q\) the uncertain inputs with covariance \(\Sigma_q\), and \(C_q\) the row of clearance derivatives with respect to those inputs at fixed UTC. First-order propagation at a simple root gives
 

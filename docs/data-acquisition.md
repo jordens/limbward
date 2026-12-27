@@ -1,73 +1,105 @@
-# Acquiring and keeping a campaign
+# Campaign data and replay
 
-Use the station HTML to observe, the project JSON to resume planning, and the scientific cache to reproduce the calculation.
+To observe offline, take the [station HTML](station-planner.md#read-a-field-sheet). To edit the array, take the project JSON. To repeat the calculation, also archive the inputs below.
 
-| Artifact | Owner and lifetime |
+## Choose an event
+
+| Starting point | Choice |
 |---|---|
-| Project JSON | Starts with the target, UTC and nearby reference. Scouting adds the stretch, terrain choice and requested `station_count`. Once placed, the ordered `stations` array determines the count. Saving a calculated array adds the adopted station heights, input fingerprints and a dated prediction for every station. |
-| Local scouting overrides | A project’s optional `scouting` object can name a preferred road extract, ground or surface survey, or imagery service. For example, `{"scouting":{"ground":"survey-ground.tif"}}` selects a survey in the data directory. Field exports automatically select roads covering the stations. |
-| Field sheet HTML | Open from disk to view the maps, figures and contact table offline. **Download project** recovers the project as issued. |
+| Star and approximate UTC | Add coordinates for a local stretch or leave them blank for a worldwide search. Use ZC or XZ for the lunar catalogue. Bare Gaia IDs select DR3. Specify DR4 explicitly. |
+| SAO number | `SAO 138464` requests Gaia DR3 via SIMBAD. `XZ80Q SAO 138464` selects XZ80Q. Use **Compare stellar solution…** to test a different component at the same apertures. |
+| [Annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) or [Occult path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) | Open the text file and check the [stellar solution](../benchmarks/spica-2024.json). For Occult, enter the WGS84 ellipsoidal aperture height. Limbward applies the height correction, so skip the published correction. |
+
+To generate a regional calendar, give west, south, east and north in degrees.
+
+```sh
+limbward search --year 2027 --bbox=-12,35,45,72 --max-vmag 8 --output europe-2027.html
+```
+
+The first search downloads about 74 MiB. See `limbward search --help` for date ranges and local catalogues. [Catalogue and field definitions](https://cdsarc.cds.unistra.fr/viz-bin/cat/I/291) · [Regional benchmark](../benchmarks/README.md#regional-graze-search)
+
+## Prepare a calculation
+
+From an activated checkout environment, prepare [Paint Rock](../benchmarks/paint-rock-2024.json) while online. Add `--height-errors` to fetch the polar height uncertainty grid.
+
+```sh
+mkdir -p build
+python -m limbward.fetch --event benchmarks/paint-rock-2024.json
+```
+
+For an editable project, run
+
+```sh
+python -m limbward.predict benchmarks/paint-rock-2024.json build/paint-rock.project.json --project-only
+```
+
+For a field sheet or [comparison plot](../benchmarks/observations.md#replay-a-fixed-site-comparison), generate the full numerical report.
+
+```sh
+python -m limbward.predict benchmarks/paint-rock-2024.json build/paint-rock.json
+python -m limbward.planner build/paint-rock.json build/field.html
+```
 
 ## Tracing an issued prediction
 
-Open the project recovered from the observer’s field sheet. Compare the calculation time and software build with your saved prediction, then check the aperture and inputs below. The planner redraws station details from the saved contacts when the software and inputs match. Otherwise the saved tables remain available. **Recalculate** creates a new prediction at the same apertures. If the astronomical inputs differ, you can explicitly adopt the installed data. The file stays unchanged until you save.
+Check the calculation UTC and software build in `prediction.provenance` before comparing results. Recalculation with changed inputs gives a new comparison.
 
-| To check | Where to look in the issued JSON |
+| Question | Evidence in the project |
 |---|---|
-| One disappearance or reappearance | Match the aperture in `stations` to its result in `prediction.stations` by name. Add each endpoint of `dark` in seconds to `timeline_epoch` in UTC. Check `clipped` for a window boundary. In the [Berlin project](../events/berlin.project.json), station B's first disappearance is 16.279 s after 02:19:00 UTC. |
-| Aperture height | Check `height` and `height_source` on the station. For a mapped surface, look up the dataset in `elevation_sources` unless the sample carries its own `source`. |
-| Star and observer | `star` records the adopted astrometric values and available catalogue provenance. The Gaia importer sets missing proper-motion components and radial velocity to zero and lists them in `star.provenance.assumed`. A missing or nonpositive parallax gives a direction-only solution. `astronomy_sha256` identifies the JPL kernels and IERS tables. A supplied `pressure_reading` scales the standard atmospheric column. |
-| Epochs and lunar frame | `epoch` is the approximate event UTC used for the search. Read the Gaia parameters at the catalogue reference epoch (TCB Julian year). `prediction.provenance` records the propagation UTC in `stellar_propagation_epoch_utc` and the terrain's body-fixed frame in `lunar_frame`. |
-| Lunar terrain | `terrain` and `terrain_sha256` identify the actual grid or crop. Check `terrain_error_sha256` when interpreting a reported crest-height error. The provenance can also name the parent DEM. |
-| Calculation and uncertainty | `prediction.ray_model` identifies the ray prescription. `prediction.provenance` records the calculation UTC and available software identity, including numerical-library versions in current issues. The station record carries the available stellar, terrain and sampling terms. Each has its own interpretation. [Station model](graze_geometry.md#the-station-prediction) · [Stellar and terrain errors](graze_geometry.md#uncertainty-on-the-stellar-cut) |
+| Which aperture and UTC? | Match an entry in `stations` by name to `prediction.stations`. Add the `dark` endpoints in seconds to `timeline_epoch`. A true `clipped` flag marks a window boundary. `epoch` is the approximate UTC used for the search. |
+| How was height set? | Check `height` and `height_source`. Find survey credits in the sample’s `source` or the shared `elevation_sources`. |
+| Which star? | Check `star` at its catalogue epoch (TCB Julian year for Gaia). `star.provenance.assumed` lists motion terms set to zero. Missing or nonpositive parallax gives a direction-only solution. Check propagation UTC in `prediction.provenance`. |
+| Which corrections? | Check `prediction.ray_model` and any `pressure_reading` scaling the atmospheric column. Interpret the [stellar, terrain and sampling terms](graze_geometry.md#uncertainty-on-the-stellar-cut) separately. |
 
-An issued project stores the contacts. Replay at another UTC requires the solver and matching scientific inputs. Current reductions verify the input fingerprint. [Reduction and replay](../benchmarks/observations.md#replay-a-fixed-site-comparison)
+[Reduction](#compare-a-recording) checks the issued input fingerprint. Archive the software build, JPL kernels, IERS tables (including the matching `astropy-iers-data` package), lunar terrain crop and any height error grid. Verify recovered files against `astronomy_sha256`, `terrain_sha256` and `terrain_error_sha256`. Check the terrain frame in `prediction.provenance.lunar_frame`.
 
-For replay, archive the software build and the terrain, error grid (if used), kernels and IERS tables listed in the project. Verify recovered files against their digests. The saved aperture suffices for contact timing. Repeating a height lookup also requires the survey and geoid. The obstruction check fingerprints the sampled heights along its three sightlines.
+**Historical replay only.** Astropy can reject a matching Earth orientation forecast because of its age. In an isolated environment with the archived `astropy-iers-data` version (`iers_data_version`), this command relaxes the age limit for one [Berlin replay](station-planner.md#read-a-field-sheet). The input hashes still have to match.
 
-For a published path, the project identifies the original file by SHA-256 and, for an annual table, the selected entry. Keep the original table to check the scouting path.
+```sh
+python -c "from astropy.utils import iers; from limbward.batch import main; iers.conf.auto_max_age = None; main()" events/berlin.project.json replay.project.json --project-only
+```
+
+A saved aperture needs no fresh height lookup for timing. To repeat the height or obstruction check, keep the survey, geoid and any transformations. For a published path keep the original file to verify its digest and selected annual entry.
+
+## Compare a recording
+
+Match the IOTA 2008 report’s station link codes to the project. Use the printed target identifier.
+
+```sh
+limbward reduce expedition.project.json observations.dat --iota-target S109952 --output reduction
+```
+
+To review a classification, copy `reduction.csv` to `reviewed.csv`. Keep `station`, `observed_utc` and `reported_kind` intact. Record any revised D/R in `adopted_kind` and any reported timing tolerance in `time_accuracy_s` (seconds).
+
+```sh
+limbward reduce expedition.project.json reviewed.csv --output reviewed-reduction
+```
+
+The SVG shows ray minus skyline at every observation. Positive means the ray clears the limb. Timing residuals require [matched contacts](../benchmarks/observations.md#replay-a-fixed-site-comparison).
 
 ## File placement and cleanup
 
-The browser and CLI share the editable event (`event` in a full batch report). A named raster selects a specific file. Automatic selection uses the scouting stretch and duration, or the instruments and recording windows for a replay.
+The planner prints its data directory at startup. Choose it with `--data PATH` or `LIMBWARD_DATA`. Otherwise a launch-directory `data/` containing a recognised kernel or global LOLA file takes precedence over the user cache. Restart after replacing inputs. Keep original surveys and campaign files backed up separately.
 
-Choose one data directory for planning and replay. Command-line tools honour `--data PATH` first. Otherwise the tools and integration tests use `LIMBWARD_DATA`, then a launch-directory `data/` containing a recognised kernel or global LOLA file, then the per-user Limbward cache. The planner prints its choice at startup. Keep authored events, saved plans, field sheets and original surveys in a backed-up campaign directory.
-
-| Files in the working directory | Effect of removal |
+| Cached data | Recovery |
 |---|---|
-| Three reference kernels, global LOLA label and image | The workbench can retrieve the pinned reference versions again while the providers serve them. Keep them for offline planning. Restore both global raster files together when transferring the model. |
-| Generated `lola60-cut-*.tif`, campaign-specific lunar crops | Reopening a project rebuilds a missing coordinate-named crop from the local parent or NASA and checks its SHA-256 before caching it. Archive the original for offline replay or recovery across source and GeoTIFF encoder revisions. Supply other named DEMs with the project. |
-| `*-ground.tif`, `*-surface.tif`, source surveys and historical comparison inputs | These are organiser-supplied. Preserve originals, provenance and any transformations. The workbench uses the saved instrument height at a fixed pin, but moving that pin or repeating its obstruction check can need the survey again. |
-| Generated road GeoJSON and its `.geojson.state`, `*-landmarks.json` | Remove the road file and its coverage sidecar together. Export can reacquire missing layers for the selected area. A later Overture release may differ. The existing offline HTML contains its own vectors. |
-| `.limbward-part-*` | When a remote raster supplies a usable version validator, completed strips survive an interruption. Repeat the command with the same cache and window. Successful publication removes its strips. Stop processes using the cache before clearing abandoned staging files. |
+| Reference kernels and global LOLA | Fetch again while providers serve them. Transfer the global label and image together. |
+| `lola60-cut-*.tif` | Rebuild from a local parent or NASA. Archive the exact crop for offline use and across encoder changes. Supply custom DEMs with the project. |
+| Road GeoJSON and `*-landmarks.json` | Remove roads and their `.geojson.state` coverage file together. Exports can fetch replacements, but [Overture releases expire](https://docs.overturemaps.org/release-calendar/). |
+| `.limbward-part-*` | Retry with the same cache and window to reuse resumable strips. Stop processes using the cache before clearing abandoned files. |
 
-Restart the planner after replacing cached inputs.
-
-## What survives a provider outage
-
-The issued project preserves its stellar solution and station coordinates. To recalculate contacts offline, keep the exact [scientific inputs](#tracing-an-issued-prediction), including the matching `astropy-iers-data` package. Moving an aperture has [additional terrain requirements](#station-coordinates-and-heights-in-external-views).
-
-The field sheet embeds its street vectors. Interactive street tiles and aerial photographs need their providers. Preserve dated imagery separately if it documents access or visibility. Overture releases expire, and OSMF prohibits offline tile prefetch. [Overture retention](https://docs.overturemaps.org/release-calendar/) · [OSMF tile policy](https://operations.osmfoundation.org/policies/tiles/)
+Sheets embed street vectors. Interactive tiles and aerial photographs need their providers. Preserve dated imagery separately if it documents access. [OSMF prohibits offline tile prefetch](https://operations.osmfoundation.org/policies/tiles/).
 
 ## Station coordinates and heights in external views
 
-For a local ground survey, supply a WGS84 ellipsoidal-height GeoTIFF (EPSG:4979) ending in `-ground.tif`. Set `DATASET` to its short display name and `SOURCE` to the attribution. Optional `SOURCE_URL`, `EDITION` and `GEOID` tags travel with each sampled height. A saved pin keeps its adopted sample when opened on another machine.
+Use WGS84 ellipsoidal aperture heights. The project keeps full coordinates and the adopted height sample. A pin marked **event reference** uses the event author’s fallback height. Check it before issuing a sheet.
 
-A new station uses the local bare-ground survey where available. Within Germany’s bounding box the next lookup sends the pin coordinates to Höhendaten Deutschland. A successful DGM1 response supplies DHHN2016 ground height, state attribution, survey date and tile identity. The first successful lookup caches the verified BKG quasigeoid grid (about 1 MB). BKG defines the conversion from DHHN2016 normal height to ETRS89 ellipsoidal height. Limbward adds the GCG2016 height anomaly, then the ground-to-aperture offset. The project saves the adopted sample for replay. [DGM1 point service](https://hoehendaten.de/api-pointrequest.html) · [BKG, GCG2016 reference systems and conversion, §2.1](https://sgx.geodatenzentrum.de/web_public/gdz/dokumentation/eng/quasigeoid_eng.pdf#page=5)
+- **Local survey.** Supply an ellipsoidal-height GeoTIFF (EPSG:4979) ending in `-ground.tif`. Set `DATASET` and `SOURCE` for display and attribution. Optional tags are `SOURCE_URL`, `EDITION` and `GEOID`. Select a survey in the data directory with `{"scouting":{"ground":"survey-ground.tif"}}`.
+- **Germany.** Outside local coverage, pins in Germany’s bounding box are sent to the [DGM1 point service](https://hoehendaten.de/api-pointrequest.html). Limbward adds the GCG2016 height anomaly to DHHN2016 ground height, then the instrument offset. [BKG, GCG2016 reference systems and conversion, §2.1](https://sgx.geodatenzentrum.de/web_public/gdz/dokumentation/eng/quasigeoid_eng.pdf#page=5)
+- **Global.** Copernicus GLO-90 includes buildings and canopy. The [Open-Meteo point service](https://open-meteo.com/en/docs/elevation-api) and [native tiles](https://copernicus-dem-30m.s3.amazonaws.com/readme.html) can differ on slopes. Both require EGM2008 geoid undulation and the instrument offset. The free endpoint is for [non-commercial use](https://open-meteo.com/en/terms). Set `LIMBWARD_ELEVATION=direct` to skip Open-Meteo.
 
-For global coverage, Limbward uses a local Copernicus GLO-90 tile when present. Otherwise it queries Open-Meteo's 2021 GLO-90 point service and falls back to sampling the native raster if the point service is unavailable. These two sampling paths can give different heights, particularly on slopes. The project saves the actual sample and its provenance. Both paths add the EGM2008 geoid undulation and the instrument offset. Buildings and canopy can raise this surface above bare ground. The free Open-Meteo endpoint is for non-commercial use. Set `LIMBWARD_ELEVATION=direct` for German DGM1 and direct Copernicus raster access without Open-Meteo. The default is `point`. [Point service](https://open-meteo.com/en/docs/elevation-api) · [Terms](https://open-meteo.com/en/terms) · [Native tiles](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)
+Set `LIMBWARD_ELEVATION=offline` to restrict terrestrial height lookups alone. A saved sample supports changing the instrument offset at that pin. Moving an estimated station requires a covering ground survey or a local GLO-90 tile plus [`us_nga_egm08_25.tif`](https://github.com/OSGeo/PROJ-data/blob/master/us_nga/us_nga_README.txt). A point lookup provides no neighbouring terrain. Obstruction checks require a local `*-surface.tif` along the sightline.
 
-**Planning without a terrain connection.** Set `LIMBWARD_ELEVATION=offline` to restrict terrestrial height lookups to saved and local data. Other downloads, including lunar inputs, basemaps and offline vector exports, have their own acquisition rules.
+[Stellarium](https://github.com/Stellarium/stellarium-web-engine/blob/master/src/observer.h) receives ellipsoidal height. With local ground coverage, PeakFinder receives the offset above ground in whole metres. [KML](https://developers.google.com/kml/documentation/altitudemode) gives ellipsoidal height and source in the pin description and uses the available offset above the viewer’s terrain for placement.
 
-| Observer task | Data needed offline |
-|---|---|
-| Read an exported sheet, or reuse a fixed project's aperture | The sheet embeds the result; the project carries the numeric aperture. Recalculating contacts also requires the project's astronomical and lunar inputs. |
-| Reapply an instrument offset at a saved pin | The saved terrain sample. A measured aperture alone gives no underlying ground height. |
-| Place or move an estimated station, including a proposed array | A covering ellipsoidal ground survey, or the appropriate native GLO-90 tile **and** `us_nga_egm08_25.tif` in the data directory. A successful online point lookup saves a pin, not adjacent terrain. Range reads of remote rasters create no persistent offline tiles. A measured aperture can be entered directly. |
-| Check nearby obstacles | A covering local `*-surface.tif` along the sightline. A bare-ground point cannot describe trees or buildings. |
-
-Prepare a survey of the intended relocation area when field edits matter. The German quasigeoid alone supplies a height conversion, not the underlying terrain. A global raster tile alone lacks its conversion to ellipsoidal height. Without coverage, automatic placement can use an explicitly labelled nonzero event reference height; an explicit terrain lookup requires an actual sample. [Geoid grid](https://github.com/OSGeo/PROJ-data/blob/master/us_nga/us_nga_README.txt)
-
-The position table rounds coordinates to five decimal places (about 1.1 m in latitude). The saved project carries the adopted coordinates.
-
-Stellarium Web receives the ellipsoidal height used for the prediction. Where a local ground model covers the pin, PeakFinder receives the instrument offset above that ground in whole metres. KML records the ellipsoidal height and its source in the pin description and places the pin at the derived offset relative to the viewer's terrain if available. A pin labelled **event reference** uses the event author's fallback height. A saved numeric height is reused on reopening. Moving the pin resamples local ground. A scouting configuration can give an ordered list of ground rasters to cover separate parts of an array. [Stellarium observer height](https://github.com/Stellarium/stellarium-web-engine/blob/master/src/observer.h) · [KML altitude modes](https://developers.google.com/kml/documentation/altitudemode)
+For [Stellarium Desktop landscapes](https://stellarium.org/en_US/landscapes.html), choose **Export → Horizon for Stellarium** in [PeakFinder](https://www.peakfinder.com/). Pause [Stellarium Web](https://stellarium-web.org/) at closest approach. For high proper motion, check the plate epoch in the [Aladin finding chart](https://aladin.cds.unistra.fr/AladinLite/v2-doc/tutorials/interactive-finding-chart/).
