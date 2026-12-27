@@ -4,14 +4,13 @@
   <main>
     <a href="/">Events</a>
     <h1>Astronomical inputs changed</h1>
-    <p>{{ reason }}</p>
-    <p>Recalculating with the installed data may change the predicted contact times.</p>
+    <p>Recalculating with current astronomy keeps your sites and may change contact times.</p>
     <form data-progress="Checking the installed ephemeris and Earth orientation files…" action="{{ action }}" method="post">
       <input type="hidden"
              name="plan"
              value="{{ project | tojson | forceescape }}">
       {% if model %}<input type="hidden" name="model" value="{{ model }}">{% endif %}
-      <button name="adopt_astronomy" value="1">Recalculate with installed astronomy</button>
+      <button name="adopt_astronomy" value="1">Recalculate</button>
     </form>
   </main>
 {% endblock %}

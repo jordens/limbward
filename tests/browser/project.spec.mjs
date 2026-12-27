@@ -681,6 +681,9 @@ test("a failed recalculation keeps the selected station and original download", 
   await expect(last).toBeChecked();
   await page.getByRole("button", { name: "Recalculate" }).click();
   await expect(page.getByRole("alert")).toContainText("missing-survey.tif");
+  await expect(
+    page.getByRole("button", { name: "Recalculate with automatic terrain" }),
+  ).toBeVisible();
   await expect(last).toBeChecked();
   await expect(
     page.locator('#contacts tbody[aria-current="true"]'),
@@ -723,12 +726,7 @@ test("a station project can update its astronomy and keep its array and campaign
   await expect(
     page.getByRole("heading", { name: "Astronomical inputs changed" }),
   ).toBeVisible();
-  await expect(
-    page.getByText(/The project used astropy-iers-data archived/),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Recalculate with installed astronomy" })
-    .click();
+  await page.getByRole("button", { name: "Recalculate" }).click();
   await expect(page.getByLabel(/Aperture height/)).toBeVisible({
     timeout: 45_000,
   });

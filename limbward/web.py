@@ -36,6 +36,7 @@ from .report import prediction_view, render_report, render_terrain_map
 from .report_notes import elevation_credits, height_source_label
 from .roads import station_roads
 from .templating import render_page, target_heading
+from .terrain import TerrainUnavailable
 
 routes = Blueprint("planner", __name__)
 EXAMPLE_PROJECT = Path("events/berlin.project.json")
@@ -278,7 +279,6 @@ def astronomy_changed(error):
         project=g.event,
         action=continuation_action(),
         model=request.form.get("model"),
-        reason=str(error),
     ), 409
 
 
@@ -471,6 +471,7 @@ def saved_prediction(project, event, error=None):
     return page(
         "issued.html",
         error=error,
+        replace_terrain=isinstance(error, TerrainUnavailable),
         credit=prediction_credit(result.get("provenance", {})),
         project=project,
         sites=sites,
@@ -490,8 +491,9 @@ def local_astronomy(event):
     return event
 
 
-def recalculate(project, station):
-    event = local_astronomy(editable_project(project))
+def recalculate(project, station, replace_terrain):
+    terrain = "auto" if replace_terrain else None
+    event = local_astronomy(editable_project(project, terrain=terrain))
     event["active_station"] = station
     try:
         updated = workbench().session.predict(event, defer_terrain_map=True)
@@ -673,7 +675,7 @@ def edit():
             if not isinstance(g.binding, dict):
                 abort(400, description="Expected a desktop project binding.")
         if "recalculate" in form:
-            return recalculate(event, form["station"])
+            return recalculate(event, form["station"], form["recalculate"] == "auto")
         if "adopt_astronomy" in form:
             event = local_astronomy(editable_project(event))
             g.edited = True
