@@ -14,13 +14,6 @@ from .templating import aperture_height
 
 def comparison_axes(profiles):
     angles = [np.asarray(p["angle_deg"]) for p in profiles]
-    if any("seconds" not in p for p in profiles):
-        return (
-            angles,
-            [np.zeros_like(a) for a in angles],
-            "Axis angle east of projected lunar north (°)",
-            "Height above reference sphere (m)",
-        )
     earliest = min(
         Time(p["epoch"]) + p["seconds"][min(r["indices"])] * u.s
         for p in profiles
@@ -63,20 +56,19 @@ def comparison_figure(profiles, *, standalone=True, pairing_gate=None):
         edge = np.asarray(profile["edge_m"])
         records = profile["records"]
         shared_site = len(records) > 1
-        site = profile["site"] if shared_site else None
-        if isinstance(site, dict):  # Earlier predictions carry a formatted label.
-            site = f"{site['latitude']:.5f}°, {site['longitude']:.5f}°, {aperture_height(site['height'])} m"
+        label = None
+        if shared_site:
+            site = profile["site"]
+            label = f"{site['latitude']:.5f}°, {site['longitude']:.5f}°, {aperture_height(site['height'])} m"
         (curve,) = limb.plot(
             x_series,
             edge - base,
             linewidth=SKYLINE_WIDTH,
-            label=site,
+            label=label,
         )
         colour = curve.get_color()
-        ray = profile.get("ray_m")
-        if ray is not None:
-            ray = np.asarray(ray)
-            limb.plot(x_series, ray - base, "--", linewidth=CUT_WIDTH, color=colour)
+        ray = np.asarray(profile["ray_m"])
+        limb.plot(x_series, ray - base, "--", linewidth=CUT_WIDTH, color=colour)
         for record in records:
             label = record["observer"]
             if record.get("method"):
@@ -84,13 +76,8 @@ def comparison_figure(profiles, *, standalone=True, pairing_gate=None):
             if not shared_site:
                 curve.set_label(label)
             indices = np.asarray(record["indices"])
-            # Earlier predictions saved ray heights only at reported contacts.
-            height = ray[indices] if ray is not None else np.asarray(record["height_m"])
-            clearance = (
-                np.asarray(record["ray_minus_skyline_m"])
-                if "ray_minus_skyline_m" in record
-                else height - edge[indices]
-            )
+            height = ray[indices]
+            clearance = np.asarray(record["ray_minus_skyline_m"])
             marker_colour = None if shared_site else colour
             for side, marker in enumerate((TICKDOWN, TICKUP)):
                 sel = (
@@ -128,18 +115,17 @@ def comparison_figure(profiles, *, standalone=True, pairing_gate=None):
                         linestyle="none",
                         color=marker_colour,
                     )
-    styles = [Line2D([], [], color="0.3", linewidth=SKYLINE_WIDTH, label="DEM limb")]
-    if any("ray_m" in profile for profile in profiles):
-        styles.append(
-            Line2D(
-                [],
-                [],
-                color="0.3",
-                linewidth=CUT_WIDTH,
-                linestyle="--",
-                label="Stellar track",
-            )
-        )
+    styles = [
+        Line2D([], [], color="0.3", linewidth=SKYLINE_WIDTH, label="DEM limb"),
+        Line2D(
+            [],
+            [],
+            color="0.3",
+            linewidth=CUT_WIDTH,
+            linestyle="--",
+            label="Stellar track",
+        ),
+    ]
     for marker, label in ((TICKDOWN, "Observed D"), (TICKUP, "Observed R")):
         styles.append(
             Line2D(

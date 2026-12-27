@@ -308,7 +308,7 @@ def draw_timeline(ax, ridge, campaign, time, reference, *, standalone):
     labels = []
     colours = station_colours(campaign)
     codes = station_labels(campaign["stations"])
-    recordings = campaign.get("inputs", {}).get("event", {}).get("observations", [])
+    recordings = campaign.get("event", {}).get("observations", [])
     for site in stations_outermost_first(campaign):
         colour = colours[site["name"]]
         i = len(labels)
@@ -445,9 +445,7 @@ def profile_figure(campaign, *, timeline=False, standalone=False, focus=False):
     if timeline and all("dark" in site for site in sites):
         ridge = None
         if "relief" in campaign:
-            observations = (
-                campaign.get("inputs", {}).get("event", {}).get("observations", [])
-            )
+            observations = campaign.get("event", {}).get("observations", [])
             rows = len(sites) + sum(len(site["records"]) for site in observations)
             timeline_height = max(0.7, 0.21 * rows)
             synoptic = bool(campaign.get("station_limb_tracks"))

@@ -306,12 +306,10 @@ class StationWindows(unittest.TestCase):
             ) as lookup,
         ):
             with self.assertRaises(OutsideLunarWindow):
-                session.predict(None, event, project_only=True)
+                session.predict(event, project_only=True)
             extend.assert_not_called()
             lookup.reset_mock()
-            saved = session.predict(
-                None, event, allow_extension=True, project_only=True
-            )
+            saved = session.predict(event, allow_extension=True, project_only=True)
             lookup.assert_called_once()
             extend.assert_called_once()
             self.assertEqual(extend.call_args.args[1]["stations"][0]["height"], 76.2)
@@ -333,9 +331,8 @@ class StationWindows(unittest.TestCase):
             patch("limbward.ground.lookup_surface", side_effect=AssertionError),
         ):
             with self.assertRaisesRegex(ValueError, "station_count"):
-                session.predict(None, event, grid={"count": 65})
+                session.predict(event, grid={"count": 65})
             project = session.predict(
-                None,
                 event,
                 mean_limb=True,
                 project_only=True,
@@ -517,7 +514,7 @@ class StationWindows(unittest.TestCase):
                 rtol=0,
             )
         # A portable project can be recomputed in batch with the same station results.
-        original = issued_project(dict(views[0], inputs={"event": event}))
+        original = issued_project(dict(views[0], event=event))
         batch_input = dict(
             editable_project(original),
             terrain="ldem_16.lbl",
@@ -525,8 +522,8 @@ class StationWindows(unittest.TestCase):
         )
         with PlanningSession(DATA) as session:
             with patch.object(ContactScan, "transect", side_effect=AssertionError):
-                compact = session.predict(None, batch_input, project_only=True)
-            editor = session.predict(None, batch_input, defer_terrain_map=True)
+                compact = session.predict(batch_input, project_only=True)
+            editor = session.predict(batch_input, defer_terrain_map=True)
             self.assertNotIn("lunar_map_png", editor)
             self.assertEqual(editor["epoch"], views[0]["epoch"])
             self.assertEqual(
@@ -579,7 +576,7 @@ class StationWindows(unittest.TestCase):
                 detail_view["stellar_cut"]["sigma_m"],
                 views[1]["stellar_cut"]["sigma_m"],
             )
-            detail = session.station_terrain_map(editable_project(editor))
+            detail = session.station_terrain_map(editable_project(saved))
             self.assertEqual(
                 detail["lunar_contact_positions"], views[0]["lunar_contact_positions"]
             )
@@ -594,7 +591,7 @@ class StationWindows(unittest.TestCase):
             np.testing.assert_allclose(response.T @ response, np.eye(2), atol=0.01)
         self.assertNotIn("height_test_m", compact["stations"][0])
         for view in views:
-            project = issued_project(dict(view, inputs={"event": event}))
+            project = issued_project(dict(view, event=event))
             self.assertNotIn("prediction", editable_project(project))
             for site in sites:
                 issued = project["prediction"]["stations"][site["name"]]

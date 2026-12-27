@@ -1,4 +1,4 @@
-/* global downloadFile, fileSlug */
+/* global downloadProject */
 const array = document.querySelector("#issued-array");
 array.after(document.querySelector(".workbench"));
 function highlightIssuedStation() {
@@ -19,13 +19,5 @@ document.getElementById("coordinates").addEventListener("click", (event) => {
 });
 array.addEventListener("change", highlightIssuedStation);
 highlightIssuedStation();
-document.querySelector("#download-issued").onclick = () => {
-  const project = JSON.parse(array.elements.plan.value);
-  downloadFile(
-    new Blob([array.elements.plan.value], { type: "application/json" }),
-    project.epoch.slice(0, 10) +
-      "_" +
-      fileSlug(project.title) +
-      ".project.json",
-  );
-};
+document.querySelector("#download-issued").onclick = () =>
+  downloadProject(JSON.parse(array.elements.plan.value), { original: true });

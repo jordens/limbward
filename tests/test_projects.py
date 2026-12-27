@@ -6,22 +6,37 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from limbward.campaign import editable_project
+from limbward.campaign import editable_project, read_project
 from limbward.projects import DesktopProjects, ProjectChanged
 
 
 class ProjectFiles(unittest.TestCase):
-    def test_import_uses_issued_stations_and_time_origin(self):
-        prediction = {
-            "inputs": {"event": {"stations": [{"name": "Earlier", "height": 80}]}},
-            "epoch": "2026-02-01T04:05:06Z",
-            "stations": [{"name": "Issued", "height": 82.4, "dark": []}],
-            "active_station": "Issued",
+    def test_batch_report_round_trips_the_issued_project(self):
+        project = json.loads(Path("events/berlin.project.json").read_bytes())
+        event = editable_project(project)
+        prediction = project["prediction"]
+        report = {
+            "epoch": event.pop("timeline_epoch"),
+            "active_station": event.pop("active_station"),
+            "stations": [
+                site | prediction["stations"][site["name"]]
+                for site in event.pop("stations")
+            ],
+            "event": event,
+            "ray_model": prediction["ray_model"],
+            "provenance": prediction["provenance"],
         }
-        project = editable_project(prediction)
-        self.assertEqual(project["stations"], [{"name": "Issued", "height": 82.4}])
-        self.assertEqual(project["active_station"], "Issued")
-        self.assertEqual(project["timeline_epoch"], prediction["epoch"])
+        self.assertEqual(read_project(json.dumps(report)), project)
+
+    def test_broken_station_binding_cannot_replace_the_project(self):
+        project = json.loads(Path("events/berlin.project.json").read_bytes())
+        with TemporaryDirectory() as tmp:
+            files = DesktopProjects(Path(tmp), [])
+            saved = files.save(project, {})
+            project["stations"][0]["name"] = project["stations"][1]["name"]
+            with self.assertRaisesRegex(ValueError, "station names"):
+                files.save(project, saved)
+            self.assertEqual(files.open(saved["key"])[1]["version"], saved["version"])
 
     def test_seed_project_reopens_after_restart_and_detects_conflicts(self):
         event = {"title": "Graze", "epoch": "2026-01-01", "reference": {}, "star": {}}

@@ -4,8 +4,8 @@ Use the station HTML to observe, the project JSON to resume planning, and the sc
 
 | Artifact | Owner and lifetime |
 |---|---|
-| Project JSON | Starts with the target, UTC and nearby reference. Scouting adds the stretch and terrain choice. Saving a calculated array adds the adopted station heights, input fingerprints and a dated prediction for every station. |
-| Local scouting overrides | A project’s optional `scouting` object can name a preferred road extract, ground or surface survey, or imagery service. For example, `{"scouting":{"ground":"survey-ground.tif"}}` selects a survey in the data directory. A startup file can also take these settings from an adjacent `<stem>.scouting.json`. Field exports automatically select roads covering the stations. |
+| Project JSON | Starts with the target, UTC and nearby reference. Scouting adds the stretch, terrain choice and requested `station_count`. Once placed, the ordered `stations` array determines the count. Saving a calculated array adds the adopted station heights, input fingerprints and a dated prediction for every station. |
+| Local scouting overrides | A project’s optional `scouting` object can name a preferred road extract, ground or surface survey, or imagery service. For example, `{"scouting":{"ground":"survey-ground.tif"}}` selects a survey in the data directory. Field exports automatically select roads covering the stations. |
 | Field sheet HTML | Open from disk to view the maps, figures and contact table offline. **Download project** recovers the project as issued. |
 
 ## Tracing an issued prediction
@@ -14,9 +14,10 @@ Open the project recovered from the observer’s field sheet. Compare the calcul
 
 | To check | Where to look in the issued JSON |
 |---|---|
-| One disappearance or reappearance | Select the same name in `stations` (aperture coordinates and height) and `prediction.stations` (result). Add each endpoint of `dark` in seconds to `prediction.epoch` in UTC. Check `clipped` for a window boundary. `sampling` gives the requested time resolution. |
+| One disappearance or reappearance | Match the aperture in `stations` to its result in `prediction.stations` by name. Add each endpoint of `dark` in seconds to `timeline_epoch` in UTC. Check `clipped` for a window boundary. In the [Berlin project](../events/berlin.project.json), station B's first disappearance is 16.279 s after 02:19:00 UTC. |
+| Aperture height | Check `height` and `height_source` on the station. For a mapped surface, look up the dataset in `elevation_sources` unless the sample carries its own `source`. |
 | Star and observer | `star` records the adopted astrometric values and available catalogue provenance. The Gaia importer sets missing proper-motion components and radial velocity to zero and lists them in `star.provenance.assumed`. A missing or nonpositive parallax gives a direction-only solution. `astronomy_sha256` identifies the JPL kernels and IERS tables. A supplied `pressure_reading` scales the standard atmospheric column. |
-| Epochs and lunar frame | Read the Gaia parameters at the catalogue reference epoch (TCB Julian year). Current issues record the UTC to which the star was propagated in `prediction.provenance.stellar_propagation_epoch_utc`, and the terrain's body-fixed frame in `prediction.provenance.lunar_frame`. Use `prediction.epoch` as the origin of the contact times. |
+| Epochs and lunar frame | `epoch` is the approximate event UTC used for the search. Read the Gaia parameters at the catalogue reference epoch (TCB Julian year). `prediction.provenance` records the propagation UTC in `stellar_propagation_epoch_utc` and the terrain's body-fixed frame in `lunar_frame`. |
 | Lunar terrain | `terrain` and `terrain_sha256` identify the actual grid or crop. Check `terrain_error_sha256` when interpreting a reported crest-height error. The provenance can also name the parent DEM. |
 | Calculation and uncertainty | `prediction.ray_model` identifies the ray prescription. `prediction.provenance` records the calculation UTC and available software identity, including numerical-library versions in current issues. The station record carries the available stellar, terrain and sampling terms. Each has its own interpretation. [Station model](graze_geometry.md#the-station-prediction) · [Stellar and terrain errors](graze_geometry.md#uncertainty-on-the-stellar-cut) |
 
@@ -28,7 +29,7 @@ For a published path, the project identifies the original file by SHA-256 and, f
 
 ## File placement and cleanup
 
-The browser and CLI share the editable event (`inputs.event` in prediction JSON). A named raster selects a specific file. Automatic selection uses the scouting stretch and duration, or the instruments and recording windows for a replay.
+The browser and CLI share the editable event (`event` in a full batch report). A named raster selects a specific file. Automatic selection uses the scouting stretch and duration, or the instruments and recording windows for a replay.
 
 Choose one data directory for planning and replay. Command-line tools honour `--data PATH` first. Otherwise the tools and integration tests use `LIMBWARD_DATA`, then a launch-directory `data/` containing a recognised kernel or global LOLA file, then the per-user Limbward cache. The planner prints its choice at startup. Keep authored events, saved plans, field sheets and original surveys in a backed-up campaign directory.
 

@@ -5,7 +5,7 @@ from math import floor
 
 import numpy as np
 
-from .campaign import contact_indices, station_radial_rates
+from .campaign import contact_indices
 from .templating import display_utc, render_page
 
 
@@ -24,7 +24,7 @@ class StationContacts:
         self.times = np.ravel(site["dark"])
         self.clipped_start, self.clipped_end = site.get("clipped", (False, False))
         self.track = track
-        self.rates = station_radial_rates(site)
+        self.rates = site.get("radial_rate_m_s")
         missing = [(None, None)] * len(site["dark"])
         self.errors = site.get("terrain_contact_errors", missing)
 

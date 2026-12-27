@@ -96,33 +96,10 @@ class DesktopRequests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 html = response.get_data(as_text=True)
                 self.assertIn(project["prediction"]["provenance"]["computed_utc"], html)
-                self.assertIn(project["prediction"]["epoch"], html)
+                self.assertIn(project["timeline_epoch"], html)
                 self.assertEqual(
                     html.count("<tbody data-station="), len(project["stations"])
                 )
-
-    def test_prepared_contacts_without_provenance_open_as_issued(self):
-        path = ROOT / "events/berlin.project.json"
-        project = json.loads(path.read_bytes())
-        prediction = project.pop("prediction")
-        document = {
-            "inputs": {"event": project},
-            "epoch": prediction["epoch"],
-            "stations": [
-                s | prediction["stations"][s["name"]] for s in project["stations"]
-            ],
-        }
-        client = create_app(
-            SimpleNamespace(data_directory=ROOT), [], None, None, ROOT
-        ).test_client()
-        response = client.post(
-            "/plan?import",
-            data={"file": (BytesIO(json.dumps(document).encode()), "prepared.json")},
-            base_url=LOCAL,
-            headers={"Origin": LOCAL},
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Saved prediction", response.get_data(as_text=True))
 
     def test_only_the_supplied_file_is_served_for_download(self):
         with TemporaryDirectory() as directory:
@@ -163,7 +140,7 @@ class DesktopRequests(unittest.TestCase):
             "stations": [{"name": "B", "height": 73.1}],
             "active_station": "B",
             "observations": [{"records": [{"dark": [[1, 2]]}]}],
-            "prediction": {"epoch": "previous forecast"},
+            "prediction": {"stations": {"B": {}}},
         }
         client = create_app(
             SimpleNamespace(data_directory=ROOT), [], None, None, ROOT
@@ -290,7 +267,7 @@ class DesktopRequests(unittest.TestCase):
                 json=dict(event, prediction={"provenance": "x" * 65536}),
             )
             self.assertEqual(edited.status_code, 200)
-            self.assertEqual(update.call_args.args, (None, event))
+            self.assertEqual(update.call_args.args, (event,))
         with patch("limbward.web.open_event", return_value="scouting") as opened:
             plan = '{"title":"' + "x" * 510_000 + '"}'
             rescout = client.post(
@@ -356,8 +333,6 @@ class DesktopRequests(unittest.TestCase):
                 "/save-project",
                 base_url=LOCAL,
                 headers={"Origin": LOCAL},
-                json=dict(
-                    payload, event=dict(event, prediction={"provenance": "x" * 65536})
-                ),
+                json=dict(payload, event=dict(event, references=["x" * 65536])),
             )
             self.assertEqual(response.status_code, 200)

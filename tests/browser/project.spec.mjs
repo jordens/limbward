@@ -691,7 +691,7 @@ test("a failed recalculation keeps the selected station and original download", 
   ).toEqual(project);
 });
 
-test("a prepared prediction can update its astronomy and keep its array and campaign pressure", async ({
+test("a station project can update its astronomy and keep its array and campaign pressure", async ({
   page,
 }) => {
   const event = JSON.parse(await readFile("events/berlin.json", "utf8"));
@@ -703,17 +703,11 @@ test("a prepared prediction can update its astronomy and keep its array and camp
     utc: event.epoch,
   };
   const prediction = {
-    inputs: {
-      event: {
-        ...event,
-        stations: [{ name: "Earlier", ...event.reference }],
-        terrain: "ldem_16.lbl",
-        pressure_reading: pressure,
-        astronomy_sha256: { "finals2000A.all": "previous edition" },
-        iers_data_version: "archived",
-      },
-    },
-    epoch: event.epoch,
+    ...event,
+    terrain: "ldem_16.lbl",
+    pressure_reading: pressure,
+    astronomy_sha256: { "finals2000A.all": "previous edition" },
+    iers_data_version: "archived",
     stations: [{ name: "North", ...event.reference }],
     active_station: "North",
   };

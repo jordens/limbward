@@ -248,7 +248,7 @@ document.querySelector("#solution").onchange = async (e) => {
   catalogue.value = "";
   try {
     const doc = JSON.parse(await e.target.files[0].text());
-    addSolution(doc.inputs?.event ?? doc);
+    addSolution(doc.event ?? doc);
     catalogue.selectedIndex = catalogue.length - 1;
     catalogue.onchange();
     problem.textContent = "";

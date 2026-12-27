@@ -154,7 +154,7 @@ class PaintRock(unittest.TestCase):
             prediction = project["prediction"]
             station = prediction["stations"][site["name"]]
             start, end = station["dark"][1]
-            epoch = Time(prediction["epoch"])
+            epoch = Time(project["timeline_epoch"])
             epoch.precision = 6
             observed = root / "recording.csv"
             with observed.open("w", newline="") as stream:

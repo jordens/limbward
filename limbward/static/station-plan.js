@@ -52,7 +52,6 @@ export function withStation(event, station) {
     ...editablePlan(event),
     stations,
     active_station: station.name,
-    station_count: stations.length,
   };
 }
 
@@ -62,7 +61,6 @@ export function withoutStation(event, name) {
   return {
     ...editablePlan(event),
     stations,
-    station_count: stations.length,
     active_station: (stations[index] ?? stations.at(-1)).name,
   };
 }

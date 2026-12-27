@@ -1,10 +1,9 @@
 """Compute a station prediction from an event or saved project on disk."""
 
 import argparse
-import json
 from pathlib import Path
 
-from .campaign import editable_project, load_campaign, sampling_settings
+from .campaign import editable_project, project_json, read_project, sampling_settings
 from .fetch import default_data_directory
 from .identity import generator
 from .session import PlanningSession
@@ -54,7 +53,7 @@ def main():
         help="minimum nominal contacts in the preferred offset band",
     )
     args = parser.parse_args()
-    event = editable_project(load_campaign(args.event))
+    event = editable_project(read_project(args.event.read_bytes()))
     event["sampling"] = sampling_settings(
         event,
         step=args.step,
@@ -77,13 +76,10 @@ def main():
     }
     with PlanningSession(args.data or default_data_directory()) as session:
         campaign = session.predict(
-            None,
             event,
             mean_limb=args.mean_limb or "stations" not in event,
             grid={key: value for key, value in grid.items() if value is not None},
             project_only=args.project_only,
         )
     campaign["generator"] = generator()
-    args.output.write_text(
-        json.dumps(campaign, indent=2, allow_nan=False), encoding="utf-8"
-    )
+    args.output.write_bytes(project_json(campaign))

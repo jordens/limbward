@@ -151,11 +151,9 @@ class PlanningSession:
                 issued=issued,
                 defer_terrain_map=defer_terrain_map,
             )
-            view["inputs"] = {"event": event}
+            view["event"] = event
             view["issued_project"] = project
-            view["corridor"] = self._corridor(
-                None, event, issued["ray_model"], terrain, event["sampling"]
-            )
+            view["corridor"] = self._corridor(event, issued["ray_model"], terrain)
         return view
 
     def station_terrain_map(self, event):
@@ -168,20 +166,14 @@ class PlanningSession:
                 dict(event, sampling=sampling_settings(event)), terrain
             )
 
-    def _corridor(self, campaign, event, ray_model, terrain, settings):
+    def _corridor(self, event, ray_model, terrain):
         key = corridor_key(event, ray_model)
         if key not in self._corridors:
-            saved = None
-            if campaign and key == corridor_key(
-                campaign["inputs"]["event"], campaign.get("ray_model")
-            ):
-                saved = campaign.get("corridor")
-            self._corridors = {key: saved or event_corridor(event, terrain, settings)}
+            self._corridors = {key: event_corridor(event, terrain, event["sampling"])}
         return self._corridors[key]
 
     def predict(
         self,
-        campaign,
         event,
         *,
         estimate_height=False,
@@ -259,7 +251,5 @@ class PlanningSession:
             inputs = bind_prediction(updated, event, terrain)
             if project_only:
                 return issued_project(updated)
-            updated["corridor"] = self._corridor(
-                campaign, inputs, updated["ray_model"], terrain, settings
-            )
+            updated["corridor"] = self._corridor(inputs, updated["ray_model"], terrain)
         return updated

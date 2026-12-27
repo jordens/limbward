@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import json
 from itertools import groupby
 from pathlib import Path
 from shutil import copyfile, rmtree
@@ -13,7 +12,7 @@ from astropy import units as u
 from astropy.time import Time
 from astropy.utils import iers
 
-from .campaign import contact_indices, editable_project, sampling_settings
+from .campaign import contact_indices, editable_project, read_project, sampling_settings
 from .comparison import comparison_figure
 from .fetch import KERNELS, astronomy_inputs, default_data_directory, verify_astronomy
 from .geometry import RAY_MODEL, pressure_ratio, propagated_star
@@ -127,11 +126,13 @@ def reduce_contacts(project, rows, directory, gate):
         raise ValueError(
             "This prediction predates replay input verification. Recalculate and save a new prediction."
         )
-    if binding != replay_fingerprint(event, event["stations"], issued["epoch"], model):
+    if binding != replay_fingerprint(
+        event, event["stations"], event["timeline_epoch"], model
+    ):
         raise ValueError(
             "The project inputs differ from the issued prediction. Restore the issued project or calculate a new prediction."
         )
-    epoch = Time(issued["epoch"])
+    epoch = Time(event["timeline_epoch"])
     epoch.precision = 6
     stations = {s["name"]: s for s in event["stations"]}
 
@@ -201,13 +202,13 @@ def main(argv=None):
                 if args.iota_target
                 else csv.DictReader(stream)
             )
-        project = json.loads(args.project.read_text(encoding="utf-8"))
+        project = read_project(args.project.read_bytes())
         profiles, rows = reduce_contacts(project, rows, args.data, args.gate)
-    except (OSError, KeyError, ValueError, IndexError) as error:
+    except (OSError, KeyError, ValueError, TypeError, IndexError) as error:
         parser.error(str(error))
     figure = comparison_figure(profiles, pairing_gate=args.gate)
     credit = generator()
-    figure.suptitle(project.get("title", "Lunar graze"))
+    figure.suptitle(project["title"])
     fields = (
         "station",
         "observer",

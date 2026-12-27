@@ -16,13 +16,15 @@ function downloadFile(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
 
-function downloadProject(project) {
+function downloadProject(project, { original = false } = {}) {
   const target = fileSlug(project.title.split(" · ")[0]) || "graze";
-  const documentData = {
-    ...project,
-    generator: document.querySelector('meta[name="generator"]').content,
-  };
-  const file = new Blob([JSON.stringify(documentData, null, 2) + "\n"], {
+  // An issued file belongs to its original producer, even after a failed recalculation.
+  if (!original)
+    project = {
+      ...project,
+      generator: document.querySelector('meta[name="generator"]').content,
+    };
+  const file = new Blob([JSON.stringify(project, null, 2) + "\n"], {
     type: "application/json",
   });
   downloadFile(

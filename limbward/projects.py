@@ -8,13 +8,15 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .campaign import project_json, read_project, validate_project
+
 
 class ProjectChanged(ValueError):
     pass
 
 
 def is_project(path):
-    return path.name.lower().endswith((".project.json", "_project.json"))
+    return path.name.lower().endswith(".project.json")
 
 
 def project_stem(event):
@@ -112,7 +114,7 @@ class DesktopProjects:
         if path.is_symlink():
             raise ValueError("Choose a regular project file.")
         data = path.read_bytes()
-        event = json.loads(data)
+        event = read_project(data)
         self.remember(path)
         return event, {
             "key": key,
@@ -120,18 +122,8 @@ class DesktopProjects:
         }
 
     def save(self, event, binding):
-        if (
-            not isinstance(event, dict)
-            or not isinstance(binding, dict)
-            or not (
-                all(isinstance(event.get(k), str) for k in ("title", "epoch"))
-                and all(isinstance(event.get(k), dict) for k in ("reference", "star"))
-            )
-        ):
-            raise ValueError("Expected a Limbward event or station project.")
-        data = (
-            json.dumps(event, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
-        ).encode()
+        validate_project(event)
+        data = project_json(event)
         version = binding.get("version")
         if binding.get("key"):
             path = self.paths[binding["key"]]

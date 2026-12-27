@@ -56,7 +56,6 @@
     "E. Riedel · VdS 2026 graze 9": "https://journal.sternfreunde.de/html/j99.html",
     "SAO 138464 identification": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/131A/sao&SAO=138464"
   },
-  "station_count": 7,
   "array_reference": {
     "latitude": 52.281441310478094,
     "longitude": 13.317954565788796,
@@ -201,7 +200,6 @@
     "DGM1": "© GeoBasis-DE / LGB, dl-de/by-2-0 · BKG GCG2016 (CC BY 4.0)"
   },
   "prediction": {
-    "epoch": "2026-12-30T02:19:00.000000Z",
     "ray_model": "solar-midpoint-standard-air-v1",
     "provenance": {
       "generator": "Grazetrace 0.1.0 (b0aa63a) · © 2026 grazetrace contributors · https://github.com/jordens/grazetrace",

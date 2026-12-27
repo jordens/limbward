@@ -163,8 +163,8 @@ def prediction_view(campaign, *, editable=False):
     prediction_title = (
         "Limb and station timeline" if "relief" in campaign else "Station timeline"
     )
-    inputs = campaign.get("inputs", {})
-    if inputs.get("event", {}).get("terrain", inputs.get("dem")) == "ldem_16.lbl":
+    event = campaign.get("event")
+    if event and event.get("terrain") == "ldem_16.lbl":
         prediction_title += " · coarse terrain preview"
     navigation.append(("prediction", prediction_title))
     epoch = datetime.fromisoformat(campaign["epoch"]).astimezone(UTC)
@@ -235,7 +235,7 @@ def prediction_view(campaign, *, editable=False):
         "note": observing_summary(campaign, predicted, epoch, field=field),
         "station_contacts": summary,
         "credit": prediction_credit(campaign.get("provenance", {})),
-        "title": target_heading(inputs.get("event") or campaign),
+        "title": target_heading(event or campaign),
         "stations": [
             dict(
                 site,
@@ -251,7 +251,7 @@ def prediction_view(campaign, *, editable=False):
         if editable and len(sites) < 64
         else None,
         "event": campaign.get("issued_project")
-        or (issued_project(campaign) if inputs.get("event") else None),
+        or (issued_project(campaign) if event else None),
         "active": active_station_name,
         "transect": campaign.get("transect"),
         "corridor": campaign.get("corridor"),

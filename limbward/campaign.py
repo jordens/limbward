@@ -16,77 +16,75 @@ def station_code(index):
     return (chr(64 + prefix) if prefix else "") + chr(65 + letter)
 
 
-def event_definition(document):
-    """The editable input of an event, station plan or prepared prediction."""
-    if isinstance(document, dict) and "inputs" in document:
-        inputs = document["inputs"]
-        document = inputs.get("event") if isinstance(inputs, dict) else None
-    if isinstance(document, dict):
-        return document
-    raise ValueError("Choose a Limbward event, project or prediction JSON.")
+def project_json(document):
+    """UTF-8 JSON shared by project saves and batch reports."""
+    return (
+        json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    ).encode()
 
 
-def editable_project(document):
-    """Recover the issued array and its time origin from a prepared prediction."""
-    event = event_definition(document)
-    if "prediction" in event:
-        event = {k: v for k, v in event.items() if k != "prediction"}
-    if "elevation_sources" in event:
-        event = dict(event)
-        sources = event.pop("elevation_sources")
-        if not isinstance(sources, dict):
-            raise ValueError(
-                "elevation_sources must map dataset names to source credits."
-            )
-        sites = []
-        for station in event.get("stations", []):
-            station = dict(station)
-            sample = station.get("mapped_surface") or {}
-            label = sample.get("dataset")
-            if label in sources and "source" not in sample:
-                station["mapped_surface"] = dict(sample, source=sources[label])
-                if station.get("height_source") == label:
-                    station["height_source"] = sources[label]
-            sites.append(station)
-        if sites:
-            event["stations"] = sites
-    if "inputs" not in document or "stations" not in document:
-        return event
-    fields = (
-        "name",
-        "latitude",
-        "longitude",
-        "height",
-        "height_source",
-        "mapped_surface",
-    )
-    project = dict(event, timeline_epoch=document["epoch"])
-    project["stations"] = [
-        {k: s[k] for k in fields if k in s} for s in document["stations"]
+def validate_project(project):
+    """Check the shared project fields and bind each result to one aperture."""
+    if not isinstance(project, dict):
+        raise TypeError("Expected a Limbward project.")
+    fields = {"title": str, "epoch": str, "reference": dict, "star": dict}
+    invalid = [
+        key for key, kind in fields.items() if not isinstance(project.get(key), kind)
     ]
-    if document.get("active_station") is None:
-        project.pop("active_station", None)
-    else:
-        project["active_station"] = document["active_station"]
+    if invalid:
+        raise ValueError(
+            "Missing Limbward project fields or wrong type: " + ", ".join(invalid)
+        )
+    if "prediction" in project:
+        if not project.get("timeline_epoch"):
+            raise ValueError("Missing timeline_epoch for the predicted contacts.")
+        names = [s["name"] for s in project.get("stations", [])]
+        prediction = project["prediction"]
+        results = prediction.get("stations") if isinstance(prediction, dict) else None
+        if (
+            not names
+            or not isinstance(results, dict)
+            or len(names) != len(results)
+            or set(names) != results.keys()
+        ):
+            raise ValueError("Prediction results must match the station names.")
+
+
+def read_project(data):
+    """Read project JSON or extract the project from a full batch report."""
+    project = json.loads(data)
+    if isinstance(project, dict) and "event" in project:
+        project = issued_project(project)
+    validate_project(project)
     return project
+
+
+def editable_project(project):
+    """Drop the previous calculation and resolve shared elevation credits."""
+    if not isinstance(project, dict):
+        raise TypeError("Expected a Limbward project.")
+    event = project.copy()
+    event.pop("prediction", None)
+    sources = event.pop("elevation_sources", {})
+    if not isinstance(sources, dict):
+        raise TypeError("elevation_sources must map dataset names to source credits.")
+    if not sources:
+        return event
+    event["stations"] = [dict(site) for site in project["stations"]]
+    for station in event["stations"]:
+        sample = station.get("mapped_surface") or {}
+        label = sample.get("dataset")
+        if label in sources and "source" not in sample:
+            station["mapped_surface"] = dict(sample, source=sources[label])
+            if station.get("height_source") == label:
+                station["height_source"] = sources[label]
+    return event
 
 
 def contact_indices(station):
     """Original D/R endpoint indices, excluding clipped window boundaries."""
     left, right = station.get("clipped", (False, False))
     return range(int(left), 2 * len(station["dark"]) - int(right))
-
-
-def station_radial_rates(station):
-    """Signed skyline speeds (m/s). Older predictions stored timing response (s/m)."""
-    if "radial_rate_m_s" in station:
-        return station["radial_rate_m_s"]
-    if "limb_response_s_per_m" in station:
-        return [
-            [-1 / value if value else None for value in pair]
-            for pair in station["limb_response_s_per_m"]
-        ]
-    return None
 
 
 def stellar_cut(modes, shift):
@@ -154,15 +152,28 @@ def measurement_record(measured: "StationMeasurements", shift):
 
 def issued_project(campaign):
     """Portable inputs and the last computed station sequences, without figure data."""
-    project = editable_project(campaign)
-    if (
-        "inputs" not in campaign
-        or not campaign.get("stations")
-        or not all("dark" in site for site in campaign["stations"])
-    ):
-        return project
+    project = dict(campaign["event"], timeline_epoch=campaign["epoch"])
+    if campaign.get("active_station") is not None:
+        project["active_station"] = campaign["active_station"]
+    apertures = []
+    results = {}
     credits = {}
-    for site in project["stations"]:
+    for station in campaign["stations"]:
+        result = station.copy()
+        site = {
+            key: result.pop(key)
+            for key in (
+                "name",
+                "latitude",
+                "longitude",
+                "height",
+                "height_source",
+                "mapped_surface",
+            )
+            if key in result
+        }
+        apertures.append(site)
+        results[site["name"]] = result
         sample = site.get("mapped_surface") or {}
         label, source = sample.get("dataset"), sample.get("source")
         if label and source and credits.setdefault(label, source) == source:
@@ -171,40 +182,11 @@ def issued_project(campaign):
                 site["height_source"] = label
     if credits:
         project["elevation_sources"] = credits
-    result_fields = (
-        "offset",
-        "closest_ray_height_km",
-        "height_above_ground_m",
-        "sightline",
-        "window",
-        "dark",
-        "contact_angle_deg",
-        "penetration_angle_deg",
-        "clearance_angle_deg",
-        "clipped",
-        "penetration_m",
-        "penetration_time",
-        "clearance_m",
-        "clearance_time",
-        "fresnel_s",
-        "stellar_contact_modes_s",
-        "terrain_contact_errors",
-        "terrain_error_warning",
-        "sampling_sensitive",
-        "sampling_comparison",
-    )
-    station_results = {}
-    for station in campaign["stations"]:
-        result = {key: station[key] for key in result_fields if key in station}
-        if (rates := station_radial_rates(station)) is not None:
-            result["radial_rate_m_s"] = rates
-        station_results[station["name"]] = result
+    project["stations"] = apertures
     project["prediction"] = {
-        "epoch": campaign["epoch"],
-        **{
-            key: campaign[key] for key in ("ray_model", "provenance") if key in campaign
-        },
-        "stations": station_results,
+        "ray_model": campaign["ray_model"],
+        "provenance": campaign["provenance"],
+        "stations": results,
     }
     return project
 
@@ -222,12 +204,3 @@ def sampling_settings(event, **overrides):
             "use positive finite sample spacings within the observing window"
         )
     return settings
-
-
-def load_campaign(path):
-    document = json.loads(path.read_bytes())
-    plan = event_definition(document)
-    sidecar = path.with_suffix(".scouting.json")
-    if "scouting" not in plan and sidecar.is_file():
-        plan["scouting"] = json.loads(sidecar.read_text(encoding="utf-8"))
-    return document

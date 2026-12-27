@@ -22,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from .campaign import editable_project, issued_project, load_campaign
+from .campaign import editable_project, read_project
 from .catalogue import dr4_counterparts, gaia_star, lookup_star
 from .contact_table import contact_tables
 from .fetch import KERNELS, AstronomyChanged, DownloadError
@@ -53,7 +53,6 @@ PROJECT_ERRORS = (
 @dataclass
 class LoadedEvent:
     event: dict
-    document: dict
     binding: dict | None
     editor_html: str | None = None
 
@@ -73,16 +72,11 @@ class Workbench:
         for path in sources or [root / EXAMPLE_PROJECT]:
             if path.stem in self.events:
                 raise ValueError("campaign filenames must have distinct stems")
-            document = load_campaign(path)
-            event = editable_project(document)
+            event = read_project(path.read_bytes())
             binding = None
             if desktop and sources:
                 binding = desktop.source(path.resolve())
-            self.events[path.stem] = LoadedEvent(
-                event,
-                document,
-                binding,
-            )
+            self.events[path.stem] = LoadedEvent(event, binding)
             self.exports[path.name] = path
         if desktop:
             desktop.list()
@@ -240,7 +234,7 @@ def request_error(error):
 
 
 @contextmanager
-def project_input(errors=PROJECT_ERRORS):
+def project_input():
     """Translate failures when reading observer inputs or calculating their prediction."""
     try:
         yield
@@ -250,7 +244,7 @@ def project_input(errors=PROJECT_ERRORS):
         abort(502, description=str(error))
     except HeightUnavailable as error:
         abort(422, description=f"{error} Enter the WGS84 aperture height in metres.")
-    except errors as error:
+    except PROJECT_ERRORS as error:
         abort(400, description=str(error))
 
 
@@ -423,11 +417,10 @@ def loaded_event(name):
                 303,
             )
     if "scout" in request.args or "stations" not in loaded.event:
-        return scout(
-            local_astronomy(loaded.event) if bench.show_example else loaded.event
-        )
+        event = editable_project(loaded.event)
+        return scout(local_astronomy(event) if bench.show_example else event)
     if loaded.editor_html is None:
-        loaded.editor_html = open_event(loaded.document)
+        loaded.editor_html = open_event(loaded.event)
     return loaded.editor_html
 
 
@@ -437,24 +430,18 @@ def project(key):
     key = key.removesuffix(".html")
     if not bench.desktop or key not in bench.desktop.paths:
         abort(404)
-    with project_input((ValueError, FileNotFoundError, PermissionError)):
+    with project_input():
         event, g.binding = bench.desktop.open(key)
     return open_event(event)
 
 
-def open_event(document, campaign=None):
+def open_event(project):
     with project_input():
-        event = editable_project(document)
-        missing = [
-            key for key in ("title", "epoch", "reference", "star") if key not in event
-        ]
-        if missing:
-            raise ValueError("Missing Limbward project fields: " + ", ".join(missing))
+        event = editable_project(project)
     g.event = event
     if "scout" in request.args or "stations" not in event:
         return scout(event)
     with project_input():
-        project = issued_project(document) if "inputs" in document else document
         if "prediction" in project:
             # Opening a saved file must not start a kernel download.
             session = workbench().session
@@ -467,9 +454,7 @@ def open_event(document, campaign=None):
             except (OSError, ValueError) as error:
                 return saved_prediction(project, event, error)
         else:
-            updated = workbench().session.predict(
-                campaign, event, defer_terrain_map=True
-            )
+            updated = workbench().session.predict(event, defer_terrain_map=True)
     return render_editor(updated)
 
 
@@ -483,7 +468,7 @@ def saved_prediction(project, event, error=None):
             ]
         }
     )
-    contacts, _ = contact_tables(sites, labels=labels, epoch=result["epoch"])
+    contacts, _ = contact_tables(sites, labels=labels, epoch=event["timeline_epoch"])
     return page(
         "issued.html",
         error=error,
@@ -512,7 +497,7 @@ def recalculate(project, station, installed):
     if installed:
         event = local_astronomy(event)
     try:
-        updated = workbench().session.predict(None, event, defer_terrain_map=True)
+        updated = workbench().session.predict(event, defer_terrain_map=True)
     except AstronomyChanged as error:
         return saved_prediction(project, event, error), 409
     except (DownloadError, URLError) as error:
@@ -575,7 +560,7 @@ def open_native():
         if is_project(source):
             event, g.binding = bench.desktop.open(g.binding["key"])
         else:
-            event = load_campaign(source)
+            event = read_project(source.read_bytes())
     bench.desktop.directories.add(source.parent)
     return open_event(event)
 
@@ -605,13 +590,13 @@ def save_project():
         if not is_project(path):
             abort(400, description="Choose a filename ending in .project.json.")
         key = bench.desktop.register(path)
-        with project_input((ValueError, FileNotFoundError, PermissionError)):
+        with project_input():
             binding = bench.desktop.open(key)[1] if path.exists() else {"key": key}
     if binding.get("key") is not None and (
         not isinstance(binding["key"], str) or binding["key"] not in bench.desktop.paths
     ):
         abort(400, description="Unknown save target. Reopen the project.")
-    with project_input((ValueError, FileNotFoundError, PermissionError)):
+    with project_input():
         return bench.desktop.save(dict(event, generator=generator()), binding)
 
 
@@ -654,7 +639,7 @@ def plan():
         if Path(name).suffix.lower() == ".txt":
             return published_path(upload.read(), name)
         with project_input():
-            event = json.load(upload)
+            event = read_project(upload.read())
         return open_event(event)
     if "open" in request.args and workbench().dialogs:
         return open_native()
@@ -674,16 +659,16 @@ def edit_loaded_event(name):
     loaded = workbench().events.get(name.removesuffix(".html"))
     if loaded is None:
         abort(404)
-    return edit(loaded.document if "inputs" in loaded.document else None)
+    return edit()
 
 
-def edit(campaign=None):
+def edit():
     bench = workbench()
     if request.is_json:
         event = request.get_json()
         if not isinstance(event, dict):
             abort(400, description="Expected a Limbward event or station project.")
-        return update_stations(event, campaign)
+        return update_stations(event)
     form = request.form
     g.edited = "edited" in form
     with project_input():
@@ -709,7 +694,7 @@ def edit(campaign=None):
         g.event = event
         model = form["model"]
         try:
-            campaign = bench.session.predict(campaign, event, defer_terrain_map=True)
+            campaign = bench.session.predict(event, defer_terrain_map=True)
         except AstronomyChanged:
             raise
         except URLError as error:
@@ -718,10 +703,10 @@ def edit(campaign=None):
             return scout(event, model=model, error=str(error)), 400
         g.edited = True
         return render_editor(campaign)
-    return open_event(event, campaign)
+    return open_event(event)
 
 
-def update_stations(event, campaign):
+def update_stations(event):
     session = workbench().session
     exporting = "field" in request.args
     with project_input():
@@ -733,7 +718,6 @@ def update_stations(event, campaign):
             if "terrain-map" in request.args:
                 return render_terrain_map(session.station_terrain_map(event))
             updated = session.predict(
-                campaign,
                 event,
                 estimate_height="height" in request.args,
                 allow_extension=not request.args,

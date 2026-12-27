@@ -90,7 +90,7 @@ def elevation_credits(stations):
 
 
 def model_sources(campaign, predicted):
-    event = campaign.get("inputs", {}).get("event", {})
+    event = campaign.get("event", {})
     site = next(
         (s for s in predicted if s["name"] == campaign.get("active_station")), None
     )
@@ -228,9 +228,7 @@ def astrometry_notes(campaign, event, circumstances):
         yield ModelNote(
             "Earth orientation", text, (("IERS data", "https://datacenter.iers.org/"),)
         )
-    if "de440s.bsp" in event.get(
-        "astronomy_sha256", campaign.get("inputs", {}).get("kernels", [])
-    ):
+    if "de440s.bsp" in event.get("astronomy_sha256", {}):
         text = "DE440s orbit and DE440 orientation at lunar passage, one Moon-centre light time before reception"
         text += (
             f" ({circumstances['light_time_s']:.3f} s)."
@@ -482,7 +480,7 @@ def profile_caption(campaign, *, separate_tracks=False):
         notes.append(placement)
     if any(any(site.get("clipped", [])) for site in campaign["stations"]):
         notes.append("Arrowheads mark intervals continuing beyond the time window.")
-    if campaign.get("inputs", {}).get("event", {}).get("observations"):
+    if campaign.get("event", {}).get("observations"):
         notes.append(
             "Observed rows show reported intervals. Recording coverage between them is unknown."
         )

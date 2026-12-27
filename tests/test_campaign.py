@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from limbward.campaign import load_campaign
+from limbward.campaign import read_project
 from limbward.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
 from limbward.geometry import RAY_MODEL
 from limbward.report_notes import light_path_notes
@@ -48,7 +48,7 @@ class CampaignFiles(unittest.TestCase):
                 )
             plan = {"scouting": {"roads": "original-roads.geojson"}}
             stations = [{"latitude": 50.5, "longitude": 11.5}]
-            campaign = {"stations": stations, "inputs": {"event": plan}}
+            campaign = {"stations": stations, "event": plan}
             self.assertEqual(
                 station_roads(campaign, directory, download=False).name,
                 "scouted-roads.geojson",
@@ -77,21 +77,18 @@ class CampaignFiles(unittest.TestCase):
     def test_scouting_defaults_travel_with_a_saved_plan(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            source = directory / "candidate.json"
-            source.write_text('{"title":"Graze"}')
-            self.assertNotIn("scouting", load_campaign(source))
-            source.with_suffix(".scouting.json").write_text('{"roads":"local.geojson"}')
-            plan = load_campaign(source)
+            plan = json.loads(Path("events/berlin.json").read_bytes())
+            plan["scouting"] = {"roads": "local.geojson"}
             self.assertIsNone(configured_road_extract(plan, directory))
             extract = directory / "local.geojson"
             extract.touch()
             relocated = directory / "deployment.json"
             relocated.write_text(json.dumps(plan))
-            relocated.with_suffix(".scouting.json").write_text(
-                '{"roads":"other.geojson"}'
-            )
             self.assertEqual(
-                configured_road_extract(load_campaign(relocated), directory), extract
+                configured_road_extract(
+                    read_project(relocated.read_bytes()), directory
+                ),
+                extract,
             )
             plan["scouting"]["roads"] = str(extract)
             self.assertIsNone(configured_road_extract(plan, directory))

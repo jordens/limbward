@@ -83,9 +83,11 @@ def bind_prediction(campaign, event, terrain):
         terrain_sha256=terrain.checksums,
         terrain_error_sha256=campaign["terrain_error_sha256"],
         iers_data_version=version("astropy-iers-data"),
-        timeline_epoch=campaign["epoch"],
     )
-    campaign["inputs"] = {"event": inputs}
+    # The report's resolved station records and clock own these values.
+    for key in ("station_count", "stations", "active_station", "timeline_epoch"):
+        inputs.pop(key, None)
+    campaign["event"] = inputs
     provenance = campaign["provenance"]
     provenance["projection_sha256"] = projection_fingerprint(inputs)
     provenance["replay_sha256"] = replay_fingerprint(
@@ -100,7 +102,6 @@ def verify_prediction(event, issued):
     provenance = issued["provenance"]
     if (
         issued["ray_model"] != RAY_MODEL
-        or issued["epoch"] != anchor
         # A commit can change git describe without changing the source digest.
         or dict(provenance["software"], limbward_revision=None)
         != dict(prediction_software(), limbward_revision=None)

@@ -102,9 +102,7 @@ def download_vectors(kind, bounds, path):
 def station_roads(campaign, directory, *, download):
     """Use a covering extract, optionally acquiring a local map on field export."""
     west, south, east, north = station_bounds(campaign["stations"])
-    preferred = configured_road_extract(
-        campaign.get("inputs", {}).get("event", {}), directory
-    )
+    preferred = configured_road_extract(campaign.get("event", {}), directory)
     for path in dict.fromkeys([preferred, *sorted(directory.glob("*-roads.geojson"))]):
         if (
             path is None

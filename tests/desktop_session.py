@@ -134,19 +134,19 @@ def test_session():
                 seed.write_text(json.dumps(event), encoding="utf-8")
                 selections["open"] = str(seed)
                 assert save(open_selected(), event) == seed.with_suffix(".project.json")
-                chosen = Path(tmp) / "Another array.project.json"
-                selections["save"] = str(chosen)
-                assert save({}, event) == chosen
-                legacy = chosen.rename(Path(tmp) / "Another array_project.json")
-                selections["open"] = str(legacy)
+                original = Path(tmp) / "Another array.project.json"
+                selections["save"] = str(original)
+                assert save({}, event) == original
+                chosen = Path(tmp) / "Revised array.project.json"
+                selections["open"] = str(original)
                 binding = open_selected()
-                assert open_dialog.call_args.kwargs["initialdir"] == legacy.parent
+                assert open_dialog.call_args.kwargs["initialdir"] == original.parent
                 first_edit = dict(event, station_count=2)
-                assert save(binding, first_edit) == legacy
+                assert save(binding, first_edit) == original
                 selections["save"] = str(chosen)
                 recovered = dict(event, station_count=3)
                 assert save(binding, recovered, save_as=True) == chosen
-                assert json.loads(legacy.read_bytes()) == dict(
+                assert json.loads(original.read_bytes()) == dict(
                     first_edit, generator=generator()
                 )
                 assert json.loads(chosen.read_bytes()) == dict(
