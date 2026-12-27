@@ -35,9 +35,6 @@ const stationPins = new Map();
 const overlays = L.layerGroup().addTo(map);
 function drawPlacementAxis() {
   const { transect, guide } = currentView;
-  document.querySelector("#station-line-key").hidden = !guide;
-  const key = document.getElementById("scan-key");
-  key.hidden = !guide?.scan;
   const style = { color: "#476760", weight: 2, interactive: false };
   if (!guide) {
     if (transect) L.polyline(transect.map(stationPoint), style).addTo(overlays);
@@ -113,20 +110,20 @@ function drawPlacementAxis() {
         `Scan here · ${utc.toISOString().slice(0, 21).replace("T", " ")} UTC`,
       );
     });
-  const direction = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][
-    Math.round(scan.dark_bearing / 45) % 8
-  ];
-  key.textContent = `Plum line · lunar limb scan at ${scan.height_m.toFixed(2)} m WGS84 · occulted toward ${direction}. Use the timeline for station contacts.`;
 }
 
 const sightLayer = L.layerGroup().addTo(map);
 function drawCorridor() {
-  const { nodes, reason, minimum_crossings } = currentView.corridor ?? {};
-  document.querySelector("#track-key").hidden = !nodes?.length;
-  document.querySelector("#corridor-status").textContent = reason
-    ? "Regional graze limit unavailable. " + reason
-    : "";
-  if (!nodes?.length) return;
+  const { nodes, reason } = currentView.corridor ?? {};
+  const status = document.querySelector("#corridor-status");
+  if (!nodes?.length) {
+    status.textContent = reason
+      ? "Regional graze limit unavailable. " + reason
+      : "";
+    return;
+  }
+  status.textContent =
+    "The dash-dotted line marks the smooth-Moon graze limit.";
   const outline = grazeBand(nodes).map(localPoint);
   for (const [color, weight] of [
     ["#fff", 4],
@@ -142,11 +139,7 @@ function drawCorridor() {
   L.polyline(
     nodes.map((n) => localPoint(n.centre)),
     { color: "#154e85", weight: 3, dashArray: "14 5 2 5" },
-  )
-    .addTo(overlays)
-    .bindTooltip("Smooth-Moon graze limit");
-  document.querySelector("#track-key span").textContent =
-    `The solid outline encloses the estimated band with at least ${minimum_crossings} contacts from sampled cross-track cuts.`;
+  ).addTo(overlays);
 }
 
 function download(blob, suffix, site) {
