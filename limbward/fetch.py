@@ -75,7 +75,7 @@ def verify_astronomy(event, checksums):
         versions = f" The project used astropy-iers-data {package}." if package else ""
         raise AstronomyChanged(
             f"Astronomical inputs differ from the saved plan ({', '.join(changed)})."
-            f"{versions} Restore the matching files for exact replay."
+            f"{versions}"
         )
 
 

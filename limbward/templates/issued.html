@@ -8,7 +8,7 @@
     <h2>Saved prediction</h2>
     {% if desktop and desktop.name %}<p>{{ desktop.destination }}</p>{% endif %}
     {% if credit %}<p>{{ credit }}</p>{% endif %}
-    <form method="post" action="/plan" id="issued-array" data-progress="Checking the saved inputs before recalculating station contacts…">
+    <form method="post" action="/plan" id="issued-array" data-progress="Recalculating station contacts…">
       <input type="hidden" name="plan" value="{{ project | tojson | forceescape }}">
       <div class="table-scroll">
         <table>
@@ -27,13 +27,10 @@
           </tbody>
         </table>
       </div>
+      <p>Recalculating uses current astronomy and may change contact times. The saved prediction stays unchanged until you save.</p>
       {% if error %}<p role="alert">{{ error }}</p>{% endif %}
       <button type="button" id="download-issued">Download project</button>
-      {% if astronomy_changed %}
-        <button name="recalculate" value="installed">Recalculate with installed astronomy</button>
-      {% else %}
-        <button name="recalculate" value="saved">Recalculate</button>
-      {% endif %}
+      <button name="recalculate">Recalculate</button>
     </form>
     {{ contacts | safe }}
     {% include "elevation-credits.html" %}

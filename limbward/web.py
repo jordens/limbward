@@ -4,7 +4,6 @@ import hashlib
 import json
 from contextlib import contextmanager
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import Path
 from urllib.error import URLError
 
@@ -449,10 +448,10 @@ def open_event(project):
                 return saved_prediction(project, event)
             try:
                 updated = session.station_view(project)
-            except KeyError:
+            except (KeyError, OSError, ValueError):
+                # The issued contacts stand on their own. Recalculation always
+                # uses current astronomy, even if several inputs changed.
                 return saved_prediction(project, event)
-            except (OSError, ValueError) as error:
-                return saved_prediction(project, event, error)
         else:
             updated = workbench().session.predict(event, defer_terrain_map=True)
     return render_editor(updated)
@@ -472,7 +471,6 @@ def saved_prediction(project, event, error=None):
     return page(
         "issued.html",
         error=error,
-        astronomy_changed=isinstance(error, AstronomyChanged),
         credit=prediction_credit(result.get("provenance", {})),
         project=project,
         sites=sites,
@@ -492,14 +490,11 @@ def local_astronomy(event):
     return event
 
 
-def recalculate(project, station, installed):
-    event = dict(editable_project(project), active_station=station)
-    if installed:
-        event = local_astronomy(event)
+def recalculate(project, station):
+    event = local_astronomy(editable_project(project))
+    event["active_station"] = station
     try:
         updated = workbench().session.predict(event, defer_terrain_map=True)
-    except AstronomyChanged as error:
-        return saved_prediction(project, event, error), 409
     except (DownloadError, URLError) as error:
         return saved_prediction(project, event, error), 502
     except PROJECT_ERRORS as error:
@@ -678,15 +673,9 @@ def edit():
             if not isinstance(g.binding, dict):
                 abort(400, description="Expected a desktop project binding.")
         if "recalculate" in form:
-            return recalculate(
-                event, form["station"], form["recalculate"] == "installed"
-            )
+            return recalculate(event, form["station"])
         if "adopt_astronomy" in form:
-            event = dict(
-                editable_project(event),
-                astronomy_sha256=bench.session.astronomy,
-                iers_data_version=version("astropy-iers-data"),
-            )
+            event = local_astronomy(editable_project(event))
             g.edited = True
     if "selected" in request.args:
         with project_input():

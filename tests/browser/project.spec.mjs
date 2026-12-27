@@ -659,6 +659,7 @@ test("a failed recalculation keeps the selected station and original download", 
   const bytes = await readFile("events/berlin.project.json");
   const project = JSON.parse(bytes);
   project.astronomy_sha256["finals2000A.all"] = "previous edition";
+  project.terrain = "missing-survey.tif";
   await page.goto("/");
   await page
     .getByLabel("Open a project or published prediction")
@@ -679,7 +680,7 @@ test("a failed recalculation keeps the selected station and original download", 
   await page.locator("#coordinates tr").last().locator("td").nth(1).click();
   await expect(last).toBeChecked();
   await page.getByRole("button", { name: "Recalculate" }).click();
-  await expect(page.getByRole("alert")).toContainText("finals2000A.all");
+  await expect(page.getByRole("alert")).toContainText("missing-survey.tif");
   await expect(last).toBeChecked();
   await expect(
     page.locator('#contacts tbody[aria-current="true"]'),
