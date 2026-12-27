@@ -1,3 +1,5 @@
+<a href="https://commons.wikimedia.org/wiki/File:Old_view_moon.jpg"><img align="right" width="144" src="docs/lunar-day.jpg" alt="Lunar Day (1879), showing jagged peaks and a crater under a starry sky"></a>
+
 # Limbward
 
 During a lunar graze, a star skims the Moon’s apparent edge (the limb). Lunar ridges can hide and reveal the star several times. Limbward helps you place telescopes and predict those contacts at each station.

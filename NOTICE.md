@@ -6,6 +6,7 @@ Use `limbward --version` or the page footer to identify a build. A `-dirty` suff
 
 | Distributed material | Source and terms |
 |---|---|
+| Limbward logo | [*Lunar Day*](https://commons.wikimedia.org/wiki/File:Old_view_moon.jpg), figure 57 in Henry White Warren’s [*Recreations in Astronomy*](https://www.gutenberg.org/files/15620/15620-h/15620-h.htm) (1879). Artist uncredited. Public-domain scan uploaded by RJHall, via Wikimedia Commons. |
 | Berlin example project | The [Berlin prediction for 2026-12-30](events/berlin.project.json) uses the [adjusted south-polar LOLA terrain](https://pgda.gsfc.nasa.gov/products/90). |
 | Browser map in the Python package and geographic field sheets | [Leaflet 1.9.4](https://leafletjs.com/download.html), © Volodymyr Agafonkin and CloudMade, [BSD-2-Clause](limbward/vendor/leaflet/LICENSE). The field sheet embeds the upstream notice. The npm lockfile identifies the upstream distribution used for the vendored assets. |
 | Scientific Python stack | The Python wheel declares its dependencies. The desktop bundle includes their code, native libraries and resources. Astropy, NumPy, SciPy and Rasterio use BSD-style licences, SpiceyPy uses MIT, and Matplotlib supplies its own licence and third-party notices. The lunar depth palette derives its blue and red endpoint hues from Kenneth Moreland's coolwarm, supplied by [Matplotlib](https://matplotlib.org/stable/users/explain/colors/colormaps.html#diverging). |
