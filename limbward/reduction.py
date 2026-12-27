@@ -14,12 +14,13 @@ from astropy.utils import iers
 
 from .campaign import contact_indices, editable_project, read_project, sampling_settings
 from .comparison import comparison_figure
-from .fetch import KERNELS, astronomy_inputs, default_data_directory, verify_astronomy
-from .geometry import RAY_MODEL, pressure_ratio, propagated_star
+from .fetch import KERNELS, astronomy_inputs, default_data_directory
+from .geometry import pressure_ratio, propagated_star
 from .identity import generator
 from .observations import observed_profile
-from .provenance import replay_fingerprint
-from .terrain import load_terrain
+from .preparation import resolve_terrain
+from .provenance import replay_astronomy
+from .terrain import TerrainUnavailable, load_terrain
 
 
 def iota_contacts(lines, target):
@@ -112,40 +113,19 @@ def matched_groups(rows, stations, issued, epoch, gate):
 def reduce_contacts(project, rows, directory, gate):
     event = editable_project(project)
     issued = project["prediction"]
-    model = issued.get("ray_model")
-    if model != RAY_MODEL:
-        raise ValueError(
-            f"Cannot replay issued ray model {model!r}. Recalculate and save a new prediction to use the current model."
-        )
-    if not event.get("astronomy_sha256") or not event.get("terrain_sha256"):
-        raise ValueError(
-            "The issued project lacks reference file hashes. Recalculate and save a new prediction."
-        )
-    binding = issued.get("provenance", {}).get("replay_sha256")
-    if not binding:
-        raise ValueError(
-            "This prediction predates replay input verification. Recalculate and save a new prediction."
-        )
-    if binding != replay_fingerprint(
-        event, event["stations"], event["timeline_epoch"], model
-    ):
-        raise ValueError(
-            "The project inputs differ from the issued prediction. Restore the issued project or calculate a new prediction."
-        )
-    epoch = Time(event["timeline_epoch"])
-    epoch.precision = 6
-    stations = {s["name"]: s for s in event["stations"]}
-
-    groups = list(matched_groups(rows, stations, issued, epoch, gate))
-    if not groups:
-        raise ValueError("No D/R observations for this target.")
-    verify_astronomy(event, astronomy_inputs(directory))
-    terrain = load_terrain(directory / event["terrain"])
-    terrain.verify(event["terrain_sha256"])
     with (
         iers.conf.set_temp("auto_download", False),
+        replay_astronomy(project, astronomy_inputs(directory)),
         spice.KernelPool([str(directory / k) for k in KERNELS]),
     ):
+        epoch = Time(event["timeline_epoch"])
+        epoch.precision = 6
+        stations = {s["name"]: s for s in event["stations"]}
+        groups = list(matched_groups(rows, stations, issued, epoch, gate))
+        if not groups:
+            raise ValueError("No D/R observations for this target.")
+        terrain = load_terrain(directory / resolve_terrain(directory, event))
+        terrain.verify(event["terrain_sha256"])
         star = propagated_star(event["star"], Time(event["epoch"]))
         step = sampling_settings(event)["station_step"]
         pressure = pressure_ratio(event)
@@ -204,6 +184,11 @@ def main(argv=None):
             )
         project = read_project(args.project.read_bytes())
         profiles, rows = reduce_contacts(project, rows, args.data, args.gate)
+    except TerrainUnavailable as error:
+        parser.error(
+            f"{error} Use --data with the directory containing the issued terrain "
+            f"({project['terrain']})."
+        )
     except (OSError, KeyError, ValueError, TypeError, IndexError) as error:
         parser.error(str(error))
     figure = comparison_figure(profiles, pairing_gate=args.gate)

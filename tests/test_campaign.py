@@ -3,14 +3,38 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from astropy.time import Time
+from astropy.utils import iers
+
 from limbward.campaign import read_project
 from limbward.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
 from limbward.geometry import RAY_MODEL
+from limbward.provenance import replay_astronomy
 from limbward.report_notes import light_path_notes
 from limbward.roads import configured_road_extract, station_roads
 
 
 class CampaignFiles(unittest.TestCase):
+    def test_issued_forecast_is_local_to_replay(self):
+        project = read_project(Path("events/berlin.project.json").read_bytes())
+        installed = project["astronomy_sha256"] | {"finals2000A.all": "later"}
+        with iers.conf.set_temp("auto_download", False):
+            current = iers.earth_orientation_table.get()
+            with replay_astronomy(project, installed):
+                epoch = Time("2026-12-30T00:00:00")
+                self.assertAlmostEqual(epoch.delta_ut1_utc, -0.1203303)
+                self.assertEqual(
+                    epoch.get_delta_ut1_utc(return_status=True)[1],
+                    iers.FROM_IERS_A_PREDICTION,
+                )
+            self.assertIs(iers.earth_orientation_table.get(), current)
+        project["prediction"]["provenance"]["orientation"]["PM_x"][1] += 0.1
+        with (
+            self.assertRaisesRegex(ValueError, "inputs differ"),
+            replay_astronomy(project, installed),
+        ):
+            pass
+
     def test_ray_displacements_preserve_axes_and_legacy_magnitude(self):
         campaign = {"ray_model": RAY_MODEL, "active_station": "B"}
         shifts = dict.fromkeys(

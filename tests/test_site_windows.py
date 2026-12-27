@@ -30,6 +30,7 @@ from limbward.geometry import (
 )
 from limbward.ground import station_aperture
 from limbward.observations import observed_profiles
+from limbward.orientation import orientation_rows, saved_orientation
 from limbward.predict import orientation_scales, predict
 from limbward.profile import draw_terrain_profile, focus_contacts, profile_figure
 from limbward.report_notes import astrometry_notes
@@ -85,6 +86,12 @@ class CampaignClock(unittest.TestCase):
                 day = table["MJD"][i]
                 epoch = Time(day.value + 0.25, format="mjd")
                 measured = orientation_scales(epoch, site)
+                source = earth_orientation(epoch)
+                rows = orientation_rows(epoch)
+                with iers.earth_orientation_table.set(saved_orientation(rows)):
+                    replay = Time(epoch.utc.isot)
+                    self.assertEqual(orientation_scales(replay, site), measured)
+                    self.assertEqual(earth_orientation(replay), source)
                 published = (
                     final["e_UT1_UTC"][np.searchsorted(final["MJD"], day)]
                     if flag == "B"
@@ -532,6 +539,8 @@ class StationWindows(unittest.TestCase):
             )
             saved = issued_project(editor)
             provenance = saved["prediction"]["provenance"]
+            # A different application build must not invalidate physical inputs.
+            provenance["software"] = {"limbward": "earlier build"}
             self.assertEqual(
                 provenance["stellar_propagation_epoch_utc"], saved["epoch"]
             )

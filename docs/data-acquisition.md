@@ -51,13 +51,15 @@ Check the calculation UTC and software build in `prediction.provenance` before c
 | Which star? | Check `star` at its catalogue epoch (TCB Julian year for Gaia). `star.provenance.assumed` lists motion terms set to zero. Missing or nonpositive parallax gives a direction-only solution. Check propagation UTC in `prediction.provenance`. |
 | Which corrections? | Check `prediction.ray_model` and any `pressure_reading` scaling the atmospheric column. Interpret the [stellar, terrain and sampling terms](graze_geometry.md#uncertainty-on-the-stellar-cut) separately. |
 
-[Reduction](#compare-a-recording) checks the issued input fingerprint. Archive the software build, JPL kernels, IERS tables (including the matching `astropy-iers-data` package), lunar terrain crop and any height error grid. Verify recovered files against `astronomy_sha256`, `terrain_sha256` and `terrain_error_sha256`. Check the terrain frame in `prediction.provenance.lunar_frame`.
-
-**Historical replay only.** Astropy can reject a matching Earth orientation forecast because of its age. In an isolated environment with the archived `astropy-iers-data` version (`iers_data_version`), this command relaxes the age limit for one [Berlin replay](station-planner.md#read-a-field-sheet). The input hashes still have to match.
+To replay [Berlin B](station-planner.md#read-a-field-sheet) with the issued forecast, run
 
 ```sh
-python -c "from astropy.utils import iers; from limbward.batch import main; iers.conf.auto_max_age = None; main()" events/berlin.project.json replay.project.json --project-only
+python -m limbward.predict events/berlin.project.json replay.project.json --project-only
 ```
+
+Replay and [reduction](#compare-a-recording) verify the issued inputs and use the daily Earth orientation values in `prediction.provenance.orientation`. The project carries the forecast and its uncertainties across data updates. New calculations in the planner use the installed tables.
+
+Limbward retrieves missing reference kernels and public lunar crops and checks their hashes. Keep custom rasters and the original crop for offline use or if a provider revises its data. A project issued before Earth orientation was embedded can still display its contacts. **Recalculate** makes a new prediction.
 
 A saved aperture needs no fresh height lookup for timing. To repeat the height or obstruction check, keep the survey, geoid and any transformations. For a published path keep the original file to verify its digest and selected annual entry.
 

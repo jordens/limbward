@@ -24,7 +24,12 @@ from .ground import (
 from .predict import event_corridor, predict, station_terrain_map
 from .preparation import extend_terrain, resolve_terrain, track_preview
 from .progress import report
-from .provenance import astrometric_state, bind_prediction, verify_prediction
+from .provenance import (
+    astrometric_state,
+    bind_prediction,
+    replay_astronomy,
+    verify_prediction,
+)
 from .station_prediction import station_epoch, station_solution
 from .stations import StationGrid, propose_array
 from .survey import search
@@ -56,8 +61,9 @@ def corridor_key(event, ray_model):
 class PlanningSession:
     """Own open surveys, the active lunar DEM and forecasts across station edits."""
 
-    def __init__(self, data_directory):
+    def __init__(self, data_directory, *, replay=None):
         self.data_directory = Path(data_directory)
+        self._replay = replay
         self._kernels = [str(self.data_directory / name) for name in KERNELS]
         self._resources = ExitStack()
         self._surveys = {}
@@ -84,7 +90,10 @@ class PlanningSession:
     @cached_property
     def astronomy(self):
         report("Checking ephemeris and Earth orientation files")
-        return astronomy_inputs(self.data_directory)
+        installed = astronomy_inputs(self.data_directory)
+        if self._replay is None:
+            return installed
+        return self._resources.enter_context(replay_astronomy(self._replay, installed))
 
     def find_stretch(self, star, epoch):
         time = Time(epoch)

@@ -16,7 +16,7 @@ from rasterio.windows import Window, from_bounds
 
 from .fetch import digest
 from .progress import report
-from .terrain import POLAR_SOURCES, PolarLola, adjusted_product
+from .terrain import POLAR_SOURCES, PolarLola, TerrainUnavailable, adjusted_product
 
 
 def contains(outer, inner):
@@ -228,9 +228,8 @@ def write_window(destination, extent, pole, url, *, expected=None):
                     f"{product} changed during download. Retry to use the new revision."
                 )
             if expected is not None and digest(temporary) != expected:
-                raise ValueError(
-                    f"Recreated {destination.name} differs from the saved plan. "
-                    f"Restore the archived file with SHA-256 {expected}."
+                raise TerrainUnavailable(
+                    f"Recreated {destination.name} differs from the saved plan."
                 )
             temporary.replace(destination)
             if checkpoint:

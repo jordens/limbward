@@ -39,6 +39,10 @@ class OutsideLunarWindow(ValueError):
     """The native raster can be extended to cover the requested rays."""
 
 
+class TerrainUnavailable(ValueError):
+    """The saved lunar raster cannot be used for this calculation."""
+
+
 def terrain_checksums(path):
     """Fingerprint the selected raster, including the image named by a PDS label."""
     files = [path]
@@ -79,9 +83,8 @@ class LolaTerrain:
 
     def verify(self, expected):
         if expected is not None and expected != self.checksums:
-            raise ValueError(
-                "The lunar terrain differs from the saved plan. "
-                "Restore the original terrain files or select a new DEM."
+            raise TerrainUnavailable(
+                f"The lunar terrain ({', '.join(self.checksums)}) differs from the saved plan."
             )
 
     def radii(self, radial, starward, *, sides=False, depth_m=None):

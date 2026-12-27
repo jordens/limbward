@@ -4,6 +4,7 @@ import hashlib
 import json
 import platform
 import sys
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import cache
 from importlib.metadata import version
@@ -11,10 +12,12 @@ from pathlib import Path
 
 import rasterio
 import spiceypy as spice
+from astropy.utils import iers
 
-from .fetch import FILES
+from .fetch import FILES, KERNELS, verify_astronomy
 from .geometry import LUNAR_FRAME, RAY_MODEL, geodetic_coordinates
 from .identity import generator, revision
+from .orientation import orientation_rows, saved_orientation
 
 
 def astrometric_state(star):
@@ -32,7 +35,7 @@ def astrometric_state(star):
     return [float(star.get(k) or 0) + 0.0 for k in astrometry]
 
 
-def replay_fingerprint(event, stations, epoch, model):
+def replay_fingerprint(event, stations, epoch, model, orientation):
     """Identify the physical inputs and clocks used for a station sequence."""
     inputs = {
         "model": model,
@@ -46,6 +49,7 @@ def replay_fingerprint(event, stations, epoch, model):
         else None,
         "sampling": {k: float(v) for k, v in event["sampling"].items()},
         "astronomy": event["astronomy_sha256"],
+        "orientation": orientation,
         "terrain": event["terrain_sha256"],
         "stations": {
             s["name"]: [float(value) + 0.0 for value in geodetic_coordinates(s)]
@@ -82,33 +86,80 @@ def bind_prediction(campaign, event, terrain):
         event,
         terrain_sha256=terrain.checksums,
         terrain_error_sha256=campaign["terrain_error_sha256"],
-        iers_data_version=version("astropy-iers-data"),
     )
     # The report's resolved station records and clock own these values.
     for key in ("station_count", "stations", "active_station", "timeline_epoch"):
         inputs.pop(key, None)
     campaign["event"] = inputs
     provenance = campaign["provenance"]
+    inputs.setdefault("iers_data_version", version("astropy-iers-data"))
+    provenance["orientation"] = orientation_rows(event["epoch"])
     provenance["projection_sha256"] = projection_fingerprint(inputs)
     provenance["replay_sha256"] = replay_fingerprint(
-        inputs, campaign["stations"], campaign["epoch"], campaign["ray_model"]
+        inputs,
+        campaign["stations"],
+        campaign["epoch"],
+        campaign["ray_model"],
+        provenance["orientation"],
     )
     return inputs
 
 
-def verify_prediction(event, issued):
-    """Redraw issued contacts only with matching physical inputs and ray model."""
-    anchor = event["timeline_epoch"]
-    provenance = issued["provenance"]
-    if (
-        issued["ray_model"] != RAY_MODEL
-        or provenance.get("projection_sha256") != projection_fingerprint(event)
-        or provenance.get("replay_sha256")
-        != replay_fingerprint(event, event["stations"], anchor, issued["ray_model"])
+def verify_replay(event, issued):
+    """Check inputs shared by station views, numerical replay and reduction."""
+    model = issued.get("ray_model")
+    if model != RAY_MODEL:
+        raise ValueError(
+            f"Cannot replay issued ray model {model!r}. Open the project and choose Recalculate."
+        )
+    provenance = issued.get("provenance", {})
+    binding = provenance.get("replay_sha256")
+    if not binding or not provenance.get("orientation"):
+        raise ValueError(
+            "This prediction predates replay with saved Earth orientation. "
+            "Open it in Limbward and choose Recalculate to make a new comparison."
+        )
+    if not event.get("astronomy_sha256") or not event.get("terrain_sha256"):
+        raise ValueError(
+            "The project lacks the issued input hashes. Use Download project on the original field sheet."
+        )
+    if binding != replay_fingerprint(
+        event,
+        event["stations"],
+        event["timeline_epoch"],
+        model,
+        provenance["orientation"],
     ):
         raise ValueError(
-            "Recalculate the project to draw station details with these inputs."
+            "The project inputs differ from the issued prediction. "
+            "Use Download project on the original field sheet for the issued inputs."
         )
+    return provenance["orientation"]
+
+
+@contextmanager
+def replay_astronomy(project, installed):
+    """Use a verified project's own IERS samples only for this calculation."""
+    if "prediction" not in project:
+        verify_astronomy(project, installed)
+        yield installed
+        return
+    rows = verify_replay(project, project["prediction"])
+    saved = project["astronomy_sha256"]
+    for name in KERNELS:
+        if installed[name] != saved[name]:
+            raise ValueError(
+                f"The issued {name} is unavailable. Open the project and choose Recalculate for a new comparison."
+            )
+    with iers.earth_orientation_table.set(saved_orientation(rows)):
+        yield saved
+
+
+def verify_prediction(event, issued):
+    """Station views also depend on the ground origin and uncertainty inputs."""
+    if issued["provenance"].get("projection_sha256") != projection_fingerprint(event):
+        raise ValueError("Recalculate to draw station details with these inputs.")
+    verify_replay(event, issued)
 
 
 def prediction_provenance(terrain, astronomy, *, stellar_epoch_utc, used_height_errors):

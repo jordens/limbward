@@ -227,7 +227,19 @@
       "lunar_frame": "MOON_ME_DE440_ME421",
       "lunar_dem_parent": "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_60MPP_ADJ.TIF",
       "lunar_error_file": "LDEM_60S_60MPP_ADJ_ERR.TIF",
-      "replay_sha256": "a42983a9a97ecec69bc8926ede9ad6dd9cfd815439e9001a8a266850d2e8c2f7"
+      "orientation": {
+        "MJD": [61403, 61404, 61405, 61406],
+        "UT1Flag": ["P", "P", "P", "P"],
+        "PolPMFlag": ["P", "P", "P", "P"],
+        "UT1_UTC": [-0.118921, -0.1203303, -0.1216297, -0.1227428],
+        "e_UT1_UTC": [0.0037124, 0.0038119, 0.0039105, 0.0040082],
+        "PM_x": [0.091081, 0.090594, 0.090121, 0.089661],
+        "e_PM_x": [0.004466, 0.004543, 0.004619, 0.004693],
+        "PM_y": [0.360518, 0.361405, 0.362299, 0.3632],
+        "e_PM_y": [0.004968, 0.005076, 0.005183, 0.005289]
+      },
+      "projection_sha256": "ce8b335b7afd44188f981be993834a148d61050b7e5c0d1484f65bf7bb50060f",
+      "replay_sha256": "2e999320f4cca896a967b5073ffeb1c016adb59acffc68cc54071bcab81646e4"
     },
     "stations": {
       "A": {

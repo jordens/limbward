@@ -177,7 +177,12 @@ if __name__ == "__main__":
     if args.event:
         from .preparation import prepare_event
 
-        print(prepare_event(directory, args.event, height_errors=args.height_errors))
+        try:
+            print(
+                prepare_event(directory, args.event, height_errors=args.height_errors)
+            )
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
     elif args.height_errors:
         parser.error("--height-errors requires --event")
     else:

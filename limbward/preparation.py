@@ -9,7 +9,7 @@ from rasterio.windows import from_bounds
 
 from .campaign import editable_project, read_project, sampling_settings
 from .corridor import mean_limit, smooth_track
-from .fetch import KERNELS, astronomy_inputs, digest, fetch, verify_astronomy
+from .fetch import KERNELS, astronomy_inputs, digest, fetch
 from .geometry import (
     closest_approach,
     location,
@@ -26,10 +26,12 @@ from .polar_cache import (
     restore_crop,
     write_window,
 )
+from .provenance import replay_astronomy
 from .shadow import depth_meridians
 from .terrain import (
     POLAR_SOURCES,
     PolarLola,
+    TerrainUnavailable,
     adjusted_product,
     polar_coordinates,
     terrain_checksums,
@@ -215,7 +217,7 @@ def terrain_file(directory, name, expected=None):
             restore_crop(path, expected[name])
         if path.is_file():
             return path
-    raise ValueError(f"Restore the named lunar terrain {name!r} in {directory}.")
+    raise TerrainUnavailable(f"Lunar terrain {name!r} is missing from {directory}.")
 
 
 def prepare_event(directory, path, *, height_errors=False):
@@ -223,10 +225,11 @@ def prepare_event(directory, path, *, height_errors=False):
     import spiceypy as spice
     from astropy.utils import iers
 
-    event = editable_project(read_project(path.read_bytes()))
-    verify_astronomy(event, astronomy_inputs(directory))
+    project = read_project(path.read_bytes())
+    event = editable_project(project)
     with (
         iers.conf.set_temp("auto_download", False),
+        replay_astronomy(project, astronomy_inputs(directory)),
         spice.KernelPool([str(directory / k) for k in KERNELS]),
     ):
         name = resolve_terrain(directory, event)
@@ -244,16 +247,21 @@ def prepare_event(directory, path, *, height_errors=False):
         companion = terrain.with_suffix(".errors.tif")
         error_url = url.replace("_ADJ.TIF", "_ADJ_ERR.TIF")
         parent = directory / error_url.rsplit("/", 1)[1]
-        if expected := event.get("terrain_error_sha256"):
-            existing = companion if companion.is_file() else parent
-            if not existing.is_file() or digest(existing) != expected:
-                raise ValueError(
-                    f"Restore the height-error grid with SHA-256 {expected} for this saved plan."
+        expected = event.get("terrain_error_sha256")
+        existing = companion if companion.is_file() else parent
+        if expected and existing.is_file() and digest(existing) == expected:
+            # A verified grid can cover the issuing crests without covering
+            # the entire, larger terrain window.
+            return terrain
+        if companion.is_file():
+            if expected:
+                raise TerrainUnavailable(
+                    f"{companion.name} differs from the saved plan."
                 )
-        elif not companion.is_file():
-            if parent.is_file():
-                with rasterio.open(parent) as src:
-                    if native_grid(src, pole) and contains(src.bounds, bounds):
-                        return terrain
-            write_window(companion, bounds, pole, error_url)
+            return terrain
+        if not expected and parent.is_file():
+            with rasterio.open(parent) as src:
+                if native_grid(src, pole) and contains(src.bounds, bounds):
+                    return terrain
+        write_window(companion, bounds, pole, error_url, expected=expected)
     return terrain

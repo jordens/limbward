@@ -59,12 +59,16 @@ def read_project(data):
     return project
 
 
-def editable_project(project):
+def editable_project(project, *, terrain=None):
     """Drop the previous calculation and resolve shared elevation credits."""
     if not isinstance(project, dict):
         raise TypeError("Expected a Limbward project.")
     event = project.copy()
     event.pop("prediction", None)
+    if terrain is not None:
+        event["terrain"] = terrain
+        event.pop("terrain_sha256", None)
+        event.pop("terrain_error_sha256", None)
     sources = event.pop("elevation_sources", {})
     if not isinstance(sources, dict):
         raise TypeError("elevation_sources must map dataset names to source credits.")

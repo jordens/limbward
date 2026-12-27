@@ -30,42 +30,13 @@ from .geometry import (
 from .lighting import skyline_illumination
 from .map_scan import ground_scan
 from .observations import observed_profiles
+from .orientation import daily_orientation_error
 from .progress import report
 from .provenance import prediction_provenance
 from .shadow import axis_angle, depth_meridians
 from .sightline import sightline
 from .station_prediction import ContactScan
 from .transect import crossing_bands
-
-
-def daily_orientation_error(table, day, field, unit):
-    """Error of the adopted daily value, using the matching final or rapid series."""
-    i = np.searchsorted(table["MJD"].value, day)
-    if i == len(table) or table["MJD"][i].value != day:
-        return None
-    row = table[i]
-    error = "e_" + field
-    if error not in table.colnames:
-        flag = "UT1Flag" if field == "UT1_UTC" else "PolPMFlag"
-        if flag not in table.colnames:
-            return None
-        if row[flag] == "B":
-            final = iers.IERS_B.open()
-            j = np.searchsorted(final["MJD"].value, day)
-            if (
-                j == len(final)
-                or final["MJD"][j].value != day
-                or final[field][j] != row[field]
-            ):
-                return None
-            row = final[j]
-        else:
-            error += "_A"
-    if error in row.colnames:
-        value = row[error].to_value(unit)
-        if np.isfinite(value) and value > 0:
-            return float(value)
-    return None
 
 
 def orientation_scales(centre, site):

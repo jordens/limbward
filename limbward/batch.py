@@ -7,6 +7,7 @@ from .campaign import editable_project, project_json, read_project, sampling_set
 from .fetch import default_data_directory
 from .identity import generator
 from .session import PlanningSession
+from .terrain import TerrainUnavailable
 
 
 def main():
@@ -53,17 +54,14 @@ def main():
         help="minimum nominal contacts in the preferred offset band",
     )
     args = parser.parse_args()
-    event = editable_project(read_project(args.event.read_bytes()))
+    project = read_project(args.event.read_bytes())
+    event = editable_project(project, terrain=args.terrain)
     event["sampling"] = sampling_settings(
         event,
         step=args.step,
         station_step=args.station_step,
         half_window=args.half_window,
     )
-    if args.terrain is not None:
-        event["terrain"] = args.terrain
-        event.pop("terrain_sha256", None)
-        event.pop("terrain_error_sha256", None)
     if (args.count is not None and args.count < 1) or (
         args.spacing is not None and args.spacing <= 0
     ):
@@ -74,12 +72,18 @@ def main():
         "spacing": args.spacing,
         "minimum": args.min_contacts,
     }
-    with PlanningSession(args.data or default_data_directory()) as session:
-        campaign = session.predict(
-            event,
-            mean_limb=args.mean_limb or "stations" not in event,
-            grid={key: value for key, value in grid.items() if value is not None},
-            project_only=args.project_only,
-        )
+    directory = args.data or default_data_directory()
+    with PlanningSession(directory, replay=project) as session:
+        try:
+            campaign = session.predict(
+                event,
+                mean_limb=args.mean_limb or "stations" not in event,
+                grid={key: value for key, value in grid.items() if value is not None},
+                project_only=args.project_only,
+            )
+        except TerrainUnavailable as error:
+            parser.error(f"{error} Use --terrain auto to calculate a new comparison.")
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
     campaign["generator"] = generator()
     args.output.write_bytes(project_json(campaign))

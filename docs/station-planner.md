@@ -19,7 +19,7 @@ Clipped intervals give minimum durations.
 
 - Reopen from **Saved projects**. **Save project** updates the file. **Save as…** switches files.
 - Use **Open event or project…** for other files. The first save of `event.json` creates `event.project.json`. Uploads open as copies.
-- From a sheet, **Download project** recovers the issued prediction. Save [recalculations](data-acquisition.md#tracing-an-issued-prediction) separately.
+- From a sheet, **Download project** recovers the issued prediction. **Recalculate** uses current data. [Replay the original](data-acquisition.md#tracing-an-issued-prediction) to check the issued times.
 
 ## Find a graze
 
