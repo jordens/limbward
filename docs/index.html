@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Limbward · Lunar graze planner</title>
+    <style>
+      body {
+        max-width: 48rem;
+        margin: clamp(2rem, 10vh, 7rem) auto;
+        padding: 0 1.5rem;
+        background: #faf8f2;
+        color: #242a2c;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+      main { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem; }
+      section { flex: 1 1 22rem; }
+      h1 { font: 3.5rem/1.1 Georgia, serif; margin: 0; }
+      p { font-size: 1.125rem; }
+      a { display: block; padding: .7rem 0; color: inherit; text-decoration: none; }
+      strong { display: block; font-size: 1.125rem; color: #075c63; text-decoration: underline; text-underline-offset: .2em; }
+      figure { width: clamp(8rem, 34%, 15rem); margin: 0; }
+      img { display: block; width: 100%; height: auto; }
+      figcaption { font-size: .8rem; margin-top: .5rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section>
+        <h1>Limbward</h1>
+        <p>Plan observations of stars grazing the Moon’s limb.</p>
+        <nav>
+          <a href="calendars/">
+            <strong>Browse graze calendars</strong>
+            Find events visible in your region.
+          </a>
+          <a href="field-sheet.html">
+            <strong>Explore an example field sheet</strong>
+            Compare predicted disappearances and reappearances at seven stations near Berlin.
+          </a>
+          <a href="https://github.com/jordens/limbward#readme">
+            <strong>Get Limbward on GitHub</strong>
+            Install the planner and choose your own stations.
+          </a>
+        </nav>
+      </section>
+      <figure>
+        <img src="lunar-day.jpg" width="519" height="771" alt="Lunar peaks beneath a starry sky">
+        <figcaption><cite>Lunar Day</cite>, 1879</figcaption>
+      </figure>
+    </main>
+  </body>
+</html>

@@ -134,16 +134,18 @@ jobs:
           jq 'del(.prediction, .astronomy_sha256, .iers_data_version, .terrain_sha256, .terrain_error_sha256) | .terrain = "auto"' events/berlin.project.json > "$RUNNER_TEMP/terrain.json"
           python -m limbward.fetch --event "$RUNNER_TEMP/terrain.json" --height-errors
           python -m limbward.predict events/berlin.project.json "$RUNNER_TEMP/example-prediction.json" --terrain auto
-          python -m limbward.planner "$RUNNER_TEMP/example-prediction.json" "$RUNNER_TEMP/pages/index.html"
+          python -m limbward.planner "$RUNNER_TEMP/example-prediction.json" "$RUNNER_TEMP/pages/field-sheet.html"
       - name: Open the published example offline
         if: github.ref == 'refs/heads/main'
         env:
-          LIMBWARD_FIELD_SHEET: ${{ runner.temp }}/pages/index.html
+          LIMBWARD_FIELD_SHEET: ${{ runner.temp }}/pages/field-sheet.html
           LIMBWARD_ISSUED_PROJECT: events/berlin.project.json
         run: npm run test:browser -- --grep "station sheet links contacts offline"
-      - name: Build regional graze calendars with the installed planner
+      - name: Assemble the Pages index and regional graze calendars
         if: github.ref == 'refs/heads/main'
-        run: python tools/build_calendars.py "$RUNNER_TEMP/pages/calendars"
+        run: |
+          cp docs/index.html docs/lunar-day.jpg "$RUNNER_TEMP/pages/"
+          python tools/build_calendars.py "$RUNNER_TEMP/pages/calendars"
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:

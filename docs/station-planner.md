@@ -4,7 +4,7 @@
 
 Check your station, coordinates and aperture height.
 
-Select the second R in [Berlin B’s sheet](https://jordens.github.io/limbward/) to see its UTC and locate it on the limb, timeline and terrain map. The [saved project](../events/berlin.project.json) predicts this flash on 2026-12-30.
+Select the second R in [Berlin B’s sheet](https://jordens.github.io/limbward/field-sheet.html) to see its UTC and locate it on the limb, timeline and terrain map. The [saved project](../events/berlin.project.json) predicts this flash on 2026-12-30.
 
 | Contact | Seconds from 02:19 UTC | UTC |
 |---|---:|---|

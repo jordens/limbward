@@ -2,11 +2,9 @@
 
 # Limbward
 
-During a lunar graze, a star skims the Moon’s apparent edge (the limb). Lunar ridges can hide and reveal the star several times. Limbward helps you place telescopes and predict those contacts at each station.
+Limbward predicts grazing lunar occultations using lunar terrain and stellar positions. Choose observing stations and calculate when a star disappears behind lunar ridges and reappears at each site.
 
-- **Observing?** Open [station B’s field sheet](https://jordens.github.io/limbward/) for the Berlin graze on 2026-12-30 and [read a contact](docs/station-planner.md#read-a-field-sheet). A downloaded field sheet works offline.
-- **Planning?** Browse the [2027 regional lunar graze calendars](https://jordens.github.io/limbward/calendars/) or try the [planning examples](events/README.md). [Place stations and issue field sheets](docs/station-planner.md#place-stations).
-- **Have recordings?** [Compare observed contacts with the issued prediction](docs/station-planner.md#reduce-a-recording).
+**[Regional graze calendars](https://jordens.github.io/limbward/calendars/) · [Example field sheet](https://jordens.github.io/limbward/field-sheet.html) · [Observer manual](docs/station-planner.md)**
 
 ## Run the planner
 
@@ -34,7 +32,7 @@ The planner opens in your browser. Choose **Open saved prediction** to inspect B
 
 ## Reference
 
-- [Observer manual](docs/station-planner.md) · [Resume a saved project](docs/station-planner.md#resume-a-project)
+- [Planning examples](events/README.md) · [Resume a saved project](docs/station-planner.md#resume-a-project) · [Reduce a recording](docs/station-planner.md#reduce-a-recording)
 - [Prepare offline data, run a batch prediction or trace an issued forecast](docs/data-acquisition.md)
 - [Geometry and numerical methods](docs/graze_geometry.md) · [Published observations and forecast comparisons](https://github.com/jordens/limbward/blob/main/benchmarks/README.md)
 - [BSD 2-Clause licence](LICENSE) · [Third-party notices](NOTICE.md)
