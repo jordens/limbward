@@ -36,7 +36,7 @@ The planner opens in your browser. Choose **Open saved prediction** to inspect B
 
 - [Observer manual](docs/station-planner.md) · [Resume a saved project](docs/station-planner.md#resume-a-project)
 - [Prepare offline data, run a batch prediction or trace an issued forecast](docs/data-acquisition.md)
-- [Geometry and numerical methods](docs/graze_geometry.md) · [Published observations and forecast comparisons](benchmarks/README.md)
+- [Geometry and numerical methods](docs/graze_geometry.md) · [Published observations and forecast comparisons](https://github.com/jordens/limbward/blob/main/benchmarks/README.md)
 - [BSD 2-Clause licence](LICENSE) · [Third-party notices](NOTICE.md)
 
 ## Development checks

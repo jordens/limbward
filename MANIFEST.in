@@ -1,5 +1,6 @@
 include docs/data-acquisition.md docs/graze_geometry.md docs/grazprep-comparison.md docs/profile-conventions.md docs/station-planner.md
+include docs/lunar-day.jpg
 prune events
-include events/berlin.project.json
+include events/README.md events/berlin.json events/berlin.project.json events/zc3380-2027.json events/zc536-2026.json
 prune benchmarks
 prune tests

@@ -12,7 +12,7 @@ Limbward uses east-positive longitude and WGS84 ellipsoidal aperture height. The
 | GRAZPREP | Identify the station, position angle (PA, east from celestial north) or AA grid, radial exaggeration and applied shifts. §20 marks seconds, ten seconds (blue) and minutes (red). The radial ruler gives relative arcseconds. Check for a mean-limb zero. |
 | Occult | Match the listed site and distinguish central graze time from a contact. Cusp angle starts at the named cusp and is conventionally negative on the bright limb. Vertical angle uses the local vertical. Request a profile export for ray and skyline heights. |
 
-Some southern-limit charts draw mountains downward. Count D and R separately. In the [Paint Rock reduction](../benchmarks/observations.md#spica) one “event” spans two contacts.
+Some southern-limit charts draw mountains downward. Count D and R separately. In the [Paint Rock reduction](https://github.com/jordens/limbward/blob/main/benchmarks/observations.md#spica) one “event” spans two contacts.
 
 ## Conversions
 

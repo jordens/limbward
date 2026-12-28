@@ -2,7 +2,7 @@
 
 ## The station prediction
 
-For each instrument, Limbward predicts when lunar terrain intercepts light from a point star. The calendar locates a regional graze and Scout helps place instruments. The field-sheet UTCs come from a separate calculation at each aperture. [Fixed-site video comparisons](../benchmarks/README.md)
+For each instrument, Limbward predicts when lunar terrain intercepts light from a point star. The calendar locates a regional graze and Scout helps place instruments. The field-sheet UTCs come from a separate calculation at each aperture. [Fixed-site video comparisons](https://github.com/jordens/limbward/blob/main/benchmarks/README.md)
 
 1. **Place the star and the aperture.** Propagate the project’s stellar solution from its catalogue epoch to the event. With a distance, apply space motion and observer parallax; a direction-only solution uses angular proper motion. Transform the WGS84 instrument position and ellipsoidal height at reception using IERS Earth rotation and polar motion. [Ray and station calculation](../limbward/geometry.py)
 2. **Trace the incoming light.** Use JPL DE440s for the Earth, Sun and Moon. Evaluate the lunar centre and orientation at light passage. Apply first-order gravitational deflection of starlight by the Sun and the lateral displacement of the ray through a standard atmosphere, scaled to the project’s pressure reading when supplied. The model uses one passage epoch across ridge depths. [Park et al. (2021), DE440 lunar ephemeris](https://doi.org/10.3847/1538-3881/abd414) · [Frames, epochs and light deflection](#position-direction-and-epoch)
@@ -37,7 +37,7 @@ In straight-ray vacuum geometry the photon received at \(t\) crossed the point \
 
 The planning model evaluates the whole body at the centre-retarded epoch \(t_m\), given by \(c(t-t_m)=|M(t_m)-O(t)|\). A residual passage-time error \(\delta t\) moves a material point by at most \((\sup|v_M|+R_{\max}\sup|\omega_M|)|\delta t|\) before projection. The velocities in this bound are barycentric. Using the same coordinate-ray convention for the star and Moon preserves alignment under a common observer aberration transformation. Differential gravitational bending, the GCRS-to-barycentric site approximation, and atmospheric ray displacement enter the physical error budget separately. [NAIF reception corrections](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/abcorr.html)
 
-For a contributing ridge a signed distance \(l-D\) beyond the centre passage plane, uniform lunar translation replaces the relative ray direction by \(s+v_M/c\) to first order, before normalization. Project the anchor \(O+Ds-M(t_m)\) perpendicular to this direction. The nominal solver uses the centre passage epoch for all ridge depths. [Paint Rock sensitivity check](../benchmarks/observations.md#spica)
+For a contributing ridge a signed distance \(l-D\) beyond the centre passage plane, uniform lunar translation replaces the relative ray direction by \(s+v_M/c\) to first order, before normalization. Project the anchor \(O+Ds-M(t_m)\) perpendicular to this direction. The nominal solver uses the centre passage epoch for all ridge depths. [Paint Rock sensitivity check](https://github.com/jordens/limbward/blob/main/benchmarks/observations.md#spica)
 
 ### Which bending changes a contact?
 

@@ -8,7 +8,7 @@ To observe offline, take the [station HTML](station-planner.md#read-a-field-shee
 |---|---|
 | Star and approximate UTC | Add coordinates for a local stretch or leave them blank for a worldwide search. Use ZC or XZ for the lunar catalogue. Bare Gaia IDs select DR3. Specify DR4 explicitly. |
 | SAO number | `SAO 138464` requests Gaia DR3 via SIMBAD. `XZ80Q SAO 138464` selects XZ80Q. Use **Compare stellar solution…** to test a different component at the same apertures. |
-| [Annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) or [Occult path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) | Open the text file and check the [stellar solution](../benchmarks/spica-2024.json). For Occult, enter the WGS84 ellipsoidal aperture height. Limbward applies the height correction, so skip the published correction. |
+| [Annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) or [Occult path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) | Open the text file and check the [stellar solution](https://github.com/jordens/limbward/blob/main/benchmarks/spica-2024.json). For Occult, enter the WGS84 ellipsoidal aperture height. Limbward applies the height correction, so skip the published correction. |
 
 To generate a regional calendar, give west, south, east and north in degrees.
 
@@ -16,11 +16,11 @@ To generate a regional calendar, give west, south, east and north in degrees.
 limbward search --year 2027 --bbox=-12,35,45,72 --max-vmag 8 --output europe-2027.html
 ```
 
-The first search downloads about 74 MiB. See `limbward search --help` for date ranges and local catalogues. [Catalogue and field definitions](https://cdsarc.cds.unistra.fr/viz-bin/cat/I/291) · [Regional benchmark](../benchmarks/README.md#regional-graze-search)
+The first search downloads about 74 MiB. See `limbward search --help` for date ranges and local catalogues. [Catalogue and field definitions](https://cdsarc.cds.unistra.fr/viz-bin/cat/I/291) · [Regional benchmark](https://github.com/jordens/limbward/blob/main/benchmarks/README.md#regional-graze-search)
 
 ## Prepare a calculation
 
-From an activated checkout environment, prepare [Paint Rock](../benchmarks/paint-rock-2024.json) while online. Add `--height-errors` to fetch the polar height uncertainty grid.
+From an activated checkout environment, prepare [Paint Rock](https://github.com/jordens/limbward/blob/main/benchmarks/paint-rock-2024.json) while online. Add `--height-errors` to fetch the polar height uncertainty grid.
 
 ```sh
 mkdir -p build
@@ -33,7 +33,7 @@ For an editable project, run
 python -m limbward.predict benchmarks/paint-rock-2024.json build/paint-rock.project.json --project-only
 ```
 
-For a field sheet or [comparison plot](../benchmarks/observations.md#replay-a-fixed-site-comparison), generate the full numerical report.
+For a field sheet or [comparison plot](https://github.com/jordens/limbward/blob/main/benchmarks/observations.md#replay-a-fixed-site-comparison), generate the full numerical report.
 
 ```sh
 python -m limbward.predict benchmarks/paint-rock-2024.json build/paint-rock.json
@@ -77,7 +77,7 @@ To review a classification, copy `reduction.csv` to `reviewed.csv`. Keep `statio
 limbward reduce expedition.project.json reviewed.csv --output reviewed-reduction
 ```
 
-The SVG shows ray minus skyline at every observation. Positive means the ray clears the limb. Timing residuals require [matched contacts](../benchmarks/observations.md#replay-a-fixed-site-comparison).
+The SVG shows ray minus skyline at every observation. Positive means the ray clears the limb. Timing residuals require [matched contacts](https://github.com/jordens/limbward/blob/main/benchmarks/observations.md#replay-a-fixed-site-comparison).
 
 ## File placement and cleanup
 
