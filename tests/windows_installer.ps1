@@ -1,4 +1,4 @@
-# Exercise the installed pilot from outside the checkout.
+# Exercise the installed application from outside the checkout.
 $ErrorActionPreference = 'Stop'
 $setup = (Get-Item build/installer/*.exe).FullName
 $destination = Join-Path $env:RUNNER_TEMP 'Limbward installed'
@@ -15,7 +15,7 @@ try {
     $worker = Start-Process "$destination/Limbward.exe" -ArgumentList "--overture download --bbox=13.16,52.32,13.17,52.33 --type=segment -f geojson -o `"$roads`"" -PassThru
     if (!$worker.WaitForExit(120000)) { $worker.Kill(); $worker.WaitForExit() }
     if ($worker.ExitCode -or !(Test-Path $roads)) {
-        Write-Output '::warning::Live Overture acquisition failed. Check the provider and frozen worker before distributing the pilot.'
+        Write-Output '::warning::Live Overture acquisition failed. Check the provider and frozen worker before distributing the installer.'
     }
 } finally {
     $uninstall = Start-Process "$destination/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -Wait -PassThru

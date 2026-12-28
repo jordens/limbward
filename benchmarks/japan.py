@@ -51,7 +51,7 @@ def archive_rows(archive, target):
         digest(archive)
         != "e5a56c91fae2cc3fb0583c7cf632fca516aa19dd026c137653c122bf8dd474eb"
     ):
-        raise ValueError("Unexpected Latest_Observations.zip revision for the pilot")
+        raise ValueError("Unexpected Latest_Observations.zip revision")
     with ZipFile(archive) as source:
         lines = (
             source.read("Archive Observations recent.dat").decode("latin1").splitlines()
@@ -60,7 +60,7 @@ def archive_rows(archive, target):
         if line[74:81] != graze:
             continue
         if line[:8] != date or line[18:26] != star:
-            raise ValueError("Unexpected date or stellar component in the pilot")
+            raise ValueError("Unexpected date or stellar component in the archive")
         # The archive stores UTC and signed, sexagesimal WGS84 coordinates.
         yield {
             "recno": recno,

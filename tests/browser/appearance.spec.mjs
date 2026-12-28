@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { json, text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
@@ -25,6 +26,24 @@ test("the station sheet links contacts offline and prints in light", async ({
     .getAttribute("content");
   expect(saved.generator).toBe(generator);
   expect(saved.prediction).toEqual(mapData.event.prediction);
+  if (process.env.LIMBWARD_ISSUED_PROJECT) {
+    const issued = JSON.parse(
+      await readFile(process.env.LIMBWARD_ISSUED_PROJECT),
+    );
+    expect(saved.prediction.provenance.orientation).toEqual(
+      issued.prediction.provenance.orientation,
+    );
+    expect(saved.active_station).toBe(issued.active_station);
+    expect(saved.timeline_epoch).toBe(issued.timeline_epoch);
+    expect(saved.stations).toEqual(issued.stations);
+    for (const [name, station] of Object.entries(issued.prediction.stations)) {
+      const actual = saved.prediction.stations[name];
+      expect(actual.clipped).toEqual(station.clipped);
+      expect(actual.dark.flat().map((t) => t.toFixed(3))).toEqual(
+        station.dark.flat().map((t) => t.toFixed(3)),
+      );
+    }
+  }
   const other = mapData.stations.find((s) => s.name !== mapData.active);
   if (other) {
     const directions = page.locator("#station-link");
