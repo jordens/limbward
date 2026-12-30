@@ -101,6 +101,8 @@ jobs:
         with:
           path: data
           key: reference-${{ hashFiles('limbward/fetch.py', 'limbward/zodiac.py', 'benchmarks/survey.py', 'events/berlin.project.json') }}
+          # Fetch verifies pinned files again after restoring an older cache.
+          restore-keys: reference-
       - run: python -m limbward.fetch
       - run: python -m unittest discover -s tests
       - name: Verify the regional calendar against published 2026 North American limits
