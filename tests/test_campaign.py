@@ -10,7 +10,7 @@ from limbward.campaign import read_project
 from limbward.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
 from limbward.geometry import RAY_MODEL
 from limbward.provenance import replay_astronomy
-from limbward.report_notes import light_path_notes, timing_notes
+from limbward.report_notes import light_path_notes, numerical_notes
 from limbward.roads import configured_road_extract, station_roads
 
 
@@ -26,7 +26,14 @@ class CampaignFiles(unittest.TestCase):
             "contact_clearance": [[None, -0.128]],
             "sampling_comparison": {"unresolved": 0.017, "disagreement": 0},
         }
-        (note,) = timing_notes(site, budget)
+        selected = {
+            "name": "Selected",
+            "contact_clearance": [],
+            "sampling_comparison": {"unresolved": 0},
+        }
+        (note,) = numerical_notes([selected, site], budget)
+        self.assertNotIn("Selected", note.text)
+        self.assertIn("Trial", note.text)
         self.assertIn("17 ms", note.text)
         self.assertIn("0.128 m", note.text)
 

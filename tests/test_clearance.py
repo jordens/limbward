@@ -6,6 +6,17 @@ from limbward.clearance import INTERPOLATION_TOLERANCE, Clearance, refine
 
 
 class ClearanceTests(unittest.TestCase):
+    def test_subdivision_cannot_erase_a_rate_violation(self):
+        # A 0.151 m change exceeds 0.12 m/s for 1 s plus 0.03 m.
+        # Either half alone could be explained by that same tolerance.
+        def sample(t):
+            return 0.151 * (t - 0.5), t
+
+        time = np.array([0.0, 1.0])
+        curve, _, unresolved = refine(time, *sample(time), 0.12, sample)
+        self.assertIn(0.5, curve.time)
+        self.assertEqual(unresolved, 1)
+
     def test_check_interpolated_crossing_even_when_scan_budget_exhausted(self):
         time = np.array([0.0, 1.0])
 
@@ -36,23 +47,23 @@ class ClearanceTests(unittest.TestCase):
     def test_refined_crossing_and_coverage(self):
         curve = Clearance([0, 0.5, 1, 2], [-1, 0, 3, 3])
         check = curve.compare_sampling([0, 1, 2])
-        self.assertEqual(check.max_contact_shift, 0.25)
-        self.assertEqual(check.disagreement, 0.25)
+        self.assertEqual(check["max_contact_shift"], 0.25)
+        self.assertEqual(check["disagreement"], 0.25)
         with self.assertRaisesRegex(ValueError, "window"):
             curve.compare_sampling([0, 1])
 
     def test_disagreement_includes_unmatched_intervals_with_clipped_edges(self):
         curve = Clearance(np.arange(7), [-1, 1, -1, -1, -1, 3, -1])
         check = curve.compare_sampling(curve.time[::2])
-        self.assertEqual(check.disagreement, 2.5)
-        self.assertEqual(check.longest, 1.5)
-        self.assertIsNone(check.max_contact_shift)
+        self.assertEqual(check["disagreement"], 2.5)
+        self.assertEqual(check["longest"], 1.5)
+        self.assertIsNone(check["max_contact_shift"])
 
     def test_disagreement_tends_to_zero_at_tangency(self):
         for depth in (0, 0.001, 1):
             curve = Clearance(np.arange(3), [1, -depth, 1])
             self.assertAlmostEqual(
-                curve.compare_sampling(curve.time[::2]).disagreement,
+                curve.compare_sampling(curve.time[::2])["disagreement"],
                 2 * depth / (1 + depth),
             )
 
@@ -74,7 +85,7 @@ class ClearanceTests(unittest.TestCase):
             curve = Clearance(time, np.array([-0.1, 0, -0.1]))
             self.assertEqual(curve.dark, ((origin, origin + 0.2),))
             self.assertFalse(curve.contacts)
-        self.assertIsNone(curve.compare_sampling(curve.time[::2]).max_contact_shift)
+        self.assertIsNone(curve.compare_sampling(curve.time[::2])["max_contact_shift"])
 
     def test_two_sided_rate_at_sample(self):
         t = np.arange(-2, 3)

@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import pairwise
-from typing import NamedTuple
 
 import numpy as np
 
@@ -19,6 +18,7 @@ def refine(time, value, depth, rate, evaluate, *, limit=32768):
     The skyline search underestimates height by at most SKYLINE_TOLERANCE.
     Bound cost on long near-tangencies and return the unresolved duration.
     """
+    violation = np.zeros(len(time) - 1, dtype=bool)
     while True:
         width = np.diff(time)
         reach = rate * width / 2
@@ -26,7 +26,7 @@ def refine(time, value, depth, rate, evaluate, *, limit=32768):
         possible = (mean <= reach + SKYLINE_TOLERANCE) & (mean >= -reach)
         # A sampled change larger than the motion envelope plus the
         # one-sided search tolerance invalidates exclusion on this interval.
-        violation = abs(np.diff(value)) > 2 * reach + SKYLINE_TOLERANCE
+        violation |= abs(np.diff(value)) > 2 * reach + SKYLINE_TOLERANCE
         pending = (possible | violation) & (reach > INTERPOLATION_TOLERANCE)
         i = np.flatnonzero(pending)
         if not i.size or i.size > limit:
@@ -37,6 +37,9 @@ def refine(time, value, depth, rate, evaluate, *, limit=32768):
         time = np.insert(time, i + 1, mid)
         value = np.insert(value, i + 1, heights)
         depth = np.insert(depth, i + 1, depths)
+        # Both halves inherit the contradiction even if each change alone
+        # fits within a fresh skyline tolerance.
+        violation = np.insert(violation, i, violation[i])
     unresolved = float(width[violation | pending].sum())
     curve = Clearance(time, value)
     # A long grazing segment may exhaust the search. Still polish the
@@ -55,13 +58,6 @@ def refine(time, value, depth, rate, evaluate, *, limit=32768):
         depth = np.insert(depth, j, depths[bad])
         curve = Clearance(time, value)
     return curve, depth, unresolved
-
-
-class SamplingComparison(NamedTuple):
-    step: float
-    disagreement: float
-    longest: float
-    max_contact_shift: float | None
 
 
 @dataclass(frozen=True)
@@ -232,9 +228,9 @@ class Clearance:
         if self.contacts and len(self.dark) == len(coarse.dark):
             delta = self.endpoints[self.contacts] - coarse.endpoints[coarse.contacts]
             shift = float(np.max(abs(delta)))
-        return SamplingComparison(
-            coarse.time[1] - coarse.time[0],
-            durations.sum(),
-            durations.max(initial=0.0),
-            shift,
-        )
+        return {
+            "step": coarse.time[1] - coarse.time[0],
+            "disagreement": durations.sum(),
+            "longest": durations.max(initial=0.0),
+            "max_contact_shift": shift,
+        }

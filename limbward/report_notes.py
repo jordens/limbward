@@ -124,6 +124,10 @@ def model_sources(campaign, predicted):
             "Skyline and contact interpretation",
             [
                 *terrain_notes(campaign, site, circumstances),
+                *numerical_notes(
+                    predicted,
+                    campaign.get("provenance", {}).get("numerical_allowances"),
+                ),
                 *aperture_notes(predicted, circumstances),
             ],
         ),
@@ -343,7 +347,6 @@ def format_displacement(value):
 
 def terrain_notes(campaign, site, circumstances):
     terrain = campaign["source"]
-    budget = campaign.get("provenance", {}).get("numerical_allowances")
     terrain_links = ()
     if terrain.startswith(
         ("Adjusted south-polar LOLA", "Adjusted north-polar LOLA", "Global LOLA")
@@ -390,7 +393,7 @@ def terrain_notes(campaign, site, circumstances):
                 f"at the same lunar axis angle is {difference:.2g} m.",
             )
     if site:
-        yield from timing_notes(site, budget)
+        yield from timing_notes(site)
     if not site and campaign.get("transect") and not campaign.get("active_station"):
         yield ModelNote(
             "Graze limit reference height",
@@ -398,7 +401,7 @@ def terrain_notes(campaign, site, circumstances):
         )
 
 
-def timing_notes(site, budget):
+def timing_notes(site):
     """Compare only like-for-like contact times, keeping numerical checks separate."""
     shifts = []
     for terrain, modes in zip(
@@ -419,23 +422,30 @@ def timing_notes(site, budget):
             "Timing sensitivity",
             f"At {site['name']}, median timing scales over contacts with both estimates ({len(shifts)}) are {terrain:.2g} ms for a one-RMS crest shift and {star:.2g} ms for stellar position (1σ).",
         )
-    if not budget:
+
+
+def numerical_notes(predicted, budget):
+    """Report exceptions across the array, regardless of the selected station."""
+    if not budget or not predicted:
         return
-    check = site["sampling_comparison"]
-    text = f"The {sum(budget.values()):.2f} m numerical target allows {budget['ray']:g} m for ray geometry, {budget['skyline']:g} m for the skyline search and {budget['interpolation']:g} m for interpolation."
-    if check["unresolved"]:
-        text += f" At {site['name']}, refinement stopped with {1000 * check['unresolved']:.2g} ms of possible crossings still unresolved."
-    residuals = [
-        abs(c) for pair in site["contact_clearance"] for c in pair if c is not None
-    ]
-    if residuals:
-        worst = max(residuals)
-        if worst > budget["interpolation"]:
-            text += f" The largest contact residual at {site['name']} exceeds the interpolation allowance ({worst:.3f} m)."
-        else:
-            text += f" At {site['name']}, all rechecked contacts lie within {budget['interpolation']:g} m of the computed skyline."
-    if check["disagreement"] >= 0.001:
-        text += f" Refinement changed visibility for {check['disagreement']:.3f} s in total ({check['longest']:.3f} s longest stretch)."
+    text = (
+        f"The numerical target on the adopted terrain is {sum(budget.values()):.2f} m."
+    )
+    limit = budget["interpolation"]
+    for site in predicted:
+        if duration := site["sampling_comparison"]["unresolved"]:
+            text += f" At {site['name']}, the rate check or subdivision limit left {1000 * duration:.3g} ms unresolved."
+        worst = max(
+            (
+                abs(c)
+                for pair in site["contact_clearance"]
+                for c in pair
+                if c is not None
+            ),
+            default=0,
+        )
+        if worst > limit:
+            text += f" At {site['name']}, the largest absolute contact clearance was {worst:.4g} m (limit {limit:g} m)."
     yield ModelNote("Numerical checks", text)
 
 

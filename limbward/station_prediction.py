@@ -10,7 +10,7 @@ from astropy.time import Time
 from rasterio.errors import RasterioIOError
 
 from .astrometry import StellarModes
-from .clearance import Clearance, SamplingComparison, refine
+from .clearance import Clearance, refine
 from .geometry import (
     REFERENCE_KM,
     closest_approach,
@@ -54,9 +54,7 @@ class StationMeasurements:
     """Local measurements in SI. Endpoint arrays include clipped ends in curve order."""
 
     geometry: ContactGeometry
-    sampling: SamplingComparison
-    rate_limit: float
-    unresolved: float
+    sampling: dict[str, float | None]
     contact_clearance: list[float | None]
     fresnel: list[float | None]
     terrain_errors: list[TerrainError | None] | None
@@ -141,7 +139,9 @@ class ContactScan:
             return samples.clearance, depths
 
         curve, depth, unresolved = refine(seconds, limb.clearance, depth, rate, extra)
-        return curve, depth, rate, unresolved
+        sampling = curve.compare_sampling(seconds)
+        sampling.update(rate_limit=rate, unresolved=unresolved)
+        return curve, depth, sampling
 
     def timeline(self, station, epoch) -> Clearance:
         """Sample a fixed window centred on the supplied recording epoch."""
@@ -166,8 +166,7 @@ class StationPass:
     centre: Time
     curve: Clearance
     depth: np.ndarray
-    rate_limit: float
-    unresolved: float
+    sampling: dict[str, float | None]
 
     @cached_property
     def geometry(self) -> ContactGeometry:
@@ -215,9 +214,7 @@ class StationPass:
         clearance, fresnel = contact_diagnostics(self.scan.terrain, geometry)
         return StationMeasurements(
             geometry=geometry,
-            sampling=curve.compare_sampling(self.scan.grid),
-            rate_limit=self.rate_limit,
-            unresolved=self.unresolved,
+            sampling=self.sampling,
             contact_clearance=clearance,
             fresnel=fresnel,
             terrain_errors=errors,

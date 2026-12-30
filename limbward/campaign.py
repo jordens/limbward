@@ -113,16 +113,12 @@ def measurement_record(measured: "StationMeasurements", shift):
     def pairs(values):
         return [list(values[i : i + 2]) for i in range(0, len(values), 2)]
 
-    geometry, sampling = measured.geometry, measured.sampling
+    geometry = measured.geometry
     curve = geometry.curve
     dips, gaps = curve.extrema
     record = {
         "window": [curve.time[0] + shift, curve.time[-1] + shift],
-        "sampling_comparison": dict(
-            sampling._asdict(),
-            rate_limit=measured.rate_limit,
-            unresolved=measured.unresolved,
-        ),
+        "sampling_comparison": measured.sampling,
         "contact_clearance": pairs(measured.contact_clearance),
         "dark": [[a + shift, b + shift] for a, b in curve.dark],
         "clipped": list(curve.clipped),
