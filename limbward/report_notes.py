@@ -179,6 +179,20 @@ def aperture_notes(stations, circumstances):
         )
 
 
+def stellar_cautions(star):
+    """What can invalidate a formal position uncertainty at the event epoch?"""
+    origin = star.get("provenance", {})
+    if {"pm_ra_cosdec_mas_yr", "pm_dec_mas_yr"}.intersection(origin.get("assumed", ())):
+        yield "Missing proper-motion components were set to zero."
+    if origin.get("non_single_star"):
+        yield "Gaia flags a multiple system. This prediction uses one stellar position and cannot distinguish contacts of different components."
+    elif origin.get("unreliable_astrometry"):
+        yield "Gaia flags this astrometry as unreliable. Station placement may be inaccurate."
+    elif origin.get("ruwe", 0) > 1.4:
+        # Screening threshold only. RUWE cannot calibrate a position error.
+        yield f"Gaia’s single-star fit has elevated residuals (RUWE {origin['ruwe']:.2f}). The formal uncertainty may be too small."
+
+
 def astrometry_notes(campaign, event, circumstances):
     if star := campaign.get("star"):
         catalogue = event.get("star", {})
@@ -201,17 +215,14 @@ def astrometry_notes(campaign, event, circumstances):
                 text += (
                     f" Stellar parallax shifts it {circumstances['parallax_m']:.2g} m."
                 )
-        origin = event.get("star", {}).get("provenance", {})
+        origin = catalogue.get("provenance", {})
         links = ()
         if str(origin.get("url", "")).startswith(("https://", "http://")):
             links = ((origin.get("provider", "Catalogue record"), origin["url"]),)
-        assumed = origin.get("assumed", [])
-        if "pm_ra_cosdec_mas_yr" in assumed or "pm_dec_mas_yr" in assumed:
-            text += " Missing proper-motion components were set to zero."
-        if "rv_km_s" in assumed and event["star"].get("parallax_mas"):
+        for caution in stellar_cautions(catalogue):
+            text += " " + caution
+        if "rv_km_s" in origin.get("assumed", ()) and catalogue.get("parallax_mas"):
             text += " Adopted radial velocity 0 km/s (unavailable in catalogue)."
-        if origin.get("unreliable_astrometry"):
-            text += " Gaia flags this astrometry as unreliable. Check the target solution before placing stations."
         yield ModelNote("Star", text, links)
     if orientation := campaign.get("earth_orientation"):
         text = (

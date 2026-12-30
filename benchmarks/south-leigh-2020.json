@@ -6,6 +6,7 @@
   "active_station": "Haymes",
   "star": {
     "source": "Gaia DR3 2559961007049433344 (SAO 109952)",
+    "provenance": {"ruwe": 1.574, "non_single_star": 3},
     "epoch_year": 2016, "ra_deg": 23.06232223743, "dec_deg": 3.68514812669,
     "parallax_mas": 2.4433, "pm_ra_cosdec_mas_yr": 16.993,
     "pm_dec_mas_yr": -3.151, "rv_km_s": 0.45,

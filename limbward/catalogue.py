@@ -121,6 +121,7 @@ def gaia_star(identifier):
     else:
         endpoint = "https://irsa.ipac.caltech.edu/TAP/sync"
         table, provider = "gaia_dr3_source", "NASA/IPAC IRSA"
+        columns.extend(("non_single_star", "ruwe"))
     query = f"SELECT {','.join(columns)} FROM {table} WHERE source_id={source_id}"
     url, rows = tap_rows(endpoint, query)
     if len(rows) != 1 or rows[0]["source_id"] != source_id:
@@ -131,7 +132,12 @@ def gaia_star(identifier):
         "url": url,
         "retrieved_utc": datetime.now(UTC).isoformat(timespec="seconds"),
     }
-    if release == "4":
+    if release == "3":
+        if row.get("non_single_star"):
+            provenance["non_single_star"] = int(row["non_single_star"])
+        if row.get("ruwe"):
+            provenance["ruwe"] = float(row["ruwe"])
+    else:
         origin = row["astrometry_origin"]
         if origin not in {
             "all_source_astrometry",

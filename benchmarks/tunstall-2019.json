@@ -18,6 +18,7 @@
   "sampling": {"half_window": 180},
   "star": {
     "source": "Gaia DR3 4130337492996407808 (HIP 81754)",
+    "provenance": {"ruwe": 5.88, "non_single_star": 0},
     "epoch_year": 2016.0,
     "ra_deg": 250.47383517840,
     "dec_deg": -19.92416691657,

@@ -193,12 +193,15 @@ class DesktopRequests(unittest.TestCase):
 
         result = lookup(
             f"source_id\n{designation}\n".encode(),
-            b"source_id,ref_epoch,ra,dec,pmra,pmdec,parallax,radial_velocity\n"
-            b"123,2016,90,20,,,,\n",
+            b"source_id,ref_epoch,ra,dec,pmra,pmdec,parallax,radial_velocity,ruwe,non_single_star\n"
+            b"123,2016,90,20,,,,,1.574,3\n",
         )
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json["source"], designation)
         self.assertEqual(result.json["identifiers"], ["SAO 12345"])
+        origin = result.json["provenance"]
+        self.assertEqual(origin["non_single_star"], 3)
+        self.assertEqual(origin["ruwe"], 1.574)
         for rows in ("", "Gaia DR3 41\nGaia DR3 42\n"):
             result = lookup(("source_id\n" + rows).encode())
             self.assertEqual(result.status_code, 400)

@@ -33,7 +33,7 @@ from .preparation import STRETCH_SECONDS
 from .progress import listener, report
 from .projects import ProjectChanged, is_project, project_stem
 from .report import prediction_view, render_report, render_terrain_map
-from .report_notes import elevation_credits, height_source_label
+from .report_notes import elevation_credits, height_source_label, stellar_cautions
 from .roads import station_roads
 from .templating import render_page, target_heading
 from .terrain import TerrainUnavailable
@@ -368,6 +368,7 @@ def scout(event, *, model=None, error=""):
         nodes = workbench().session.track_preview(event)
     return page(
         "scout.html",
+        cautions=stellar_cautions(event["star"]),
         station_count=event.get("station_count", 5),
         global_terrain=(
             model == "global"
@@ -474,6 +475,7 @@ def saved_prediction(project, event, error=None):
     contacts, _ = contact_tables(sites, labels=labels, epoch=event["timeline_epoch"])
     return page(
         "issued.html",
+        cautions=stellar_cautions(event["star"]),
         error=error,
         replace_terrain=isinstance(error, TerrainUnavailable),
         credit=prediction_credit(result.get("provenance", {})),

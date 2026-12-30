@@ -10,10 +10,9 @@
   <h1>{{ target_heading(payload.event) }}</h1>
   {% with event=payload.event %}
     {% include "reported-stations.html" %}
-    {% set assumed = event.star.get("provenance", {}).get("assumed", []) %}
-    {% if "pm_ra_cosdec_mas_yr" in assumed and "pm_dec_mas_yr" in assumed %}
-      <p>Catalogue epoch {{ event.star.epoch_year }} · zero proper motion assumed</p>
-    {% endif %}
+    {% for caution in cautions %}
+      <p>{{ caution }}</p>
+    {% endfor %}
   {% endwith %}
   <p>Smooth-Moon graze limit · closest approach (UTC)</p>
   <div id="map" aria-label="Regional graze limit"></div>

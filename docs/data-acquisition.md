@@ -162,6 +162,8 @@ To preview the distant horizon in [Stellarium Desktop](https://stellarium.org/en
 
 ## Stellar uncertainties in a project
 
+The uncertainty assumes the catalogue model describes the star that disappeared. For Gaia DR3, Scout flags multiple systems and poor single-star fits. A [renormalised unit weight error (RUWE) above 1.4](https://www.aanda.org/articles/aa/pdf/2022/01/aa42146-21.pdf#page=8) prompts a warning. It supplies no correction to the star’s position.
+
 One stellar position enters all the station predictions. To estimate its contribution to the uncertainty of a duration, look up the two endpoints of the dark interval in the station's `prediction.stations` entry. The pairs in `stellar_contact_modes_s` follow the same order as `dark`. Each available endpoint has five signed responses in seconds to the same five catalogue perturbations.
 
 For one contact, take the square root of the sum of the five squared responses. For a duration, subtract the disappearance responses from the reappearance responses component by component **before** squaring and summing. The square root gives the formal standard deviation in seconds due to the stellar solution alone. The same subtraction works between contacts at different stations in the same prediction. A missing response leaves that estimate unavailable. [Why the responses are correlated](graze_geometry.md#uncertainty-on-the-stellar-cut)

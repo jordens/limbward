@@ -6,6 +6,7 @@
     <a href="/">Events</a>
     <h1>{{ target_heading(project) }}</h1>
     <h2>Saved prediction</h2>
+    {% for caution in cautions %}<p>{{ caution }}</p>{% endfor %}
     {% if desktop and desktop.name %}<p>{{ desktop.destination }}</p>{% endif %}
     {% if credit %}<p>{{ credit }}</p>{% endif %}
     <form method="post" action="/plan" id="issued-array" data-progress="Recalculating station contacts…">
