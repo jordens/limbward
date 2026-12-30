@@ -55,6 +55,7 @@ class StationMeasurements:
 
     geometry: ContactGeometry
     sampling: SamplingComparison
+    contact_clearance: list[float | None]
     fresnel: list[float | None]
     terrain_errors: list[TerrainError | None] | None
     terrain_warning: str | None
@@ -99,17 +100,37 @@ class ContactScan:
             site, axis, centre, self.time_grid(), self.star, self.pressure_scale
         )
 
-    def _sample(self, site, centre, depth=None):
+    def _sample(self, site, centre):
+        def evaluate(seconds):
+            track = shadow_track(
+                site, centre + seconds * u.s, self.star, self.pressure_scale
+            )
+            depth = np.empty_like(seconds)
+            limb = sample_limb(self.terrain, track, depth=depth)
+            return limb.clearance, depth
+
         seconds = self.time_grid(fine=True)
-        track = shadow_track(
-            site, centre + seconds * u.s, self.star, self.pressure_scale
-        )
-        limb = sample_limb(self.terrain, track, depth=depth)
-        return Clearance(seconds, limb.clearance)
+        visible_pointing(site, centre + seconds[[0, -1]] * u.s, self.star)
+        value, depth = evaluate(seconds)
+        # Include every crossing and same-sign approaches within one local
+        # step of zero. One batched pass keeps cost proportional to the brackets.
+        nearest = np.minimum(abs(value[:-1]), abs(value[1:]))
+        i = np.flatnonzero(nearest <= abs(np.diff(value)))
+        if i.size:
+            extra = np.linspace(seconds[i], seconds[i + 1], 16, endpoint=False)[
+                1:
+            ].ravel()
+            heights, depths = evaluate(extra)
+            seconds = np.r_[seconds, extra]
+            order = seconds.argsort()
+            seconds = seconds[order]
+            value = np.r_[value, heights][order]
+            depth = np.r_[depth, depths][order]
+        return Clearance(seconds, value), depth
 
     def timeline(self, station, epoch) -> Clearance:
         """Sample a fixed window centred on the supplied recording epoch."""
-        return self._sample(location(station), Time(epoch))
+        return self._sample(location(station), Time(epoch))[0]
 
     def at_station(self, station, event_epoch) -> "StationPass":
         """Centre the scan on local closest approach near the supplied event epoch."""
@@ -174,10 +195,12 @@ class StationPass:
                 errors = terrain_contact_errors(self.scan.terrain, geometry)
             except (RasterioIOError, ValueError) as exc:
                 warning = str(exc)
+        clearance, fresnel = contact_diagnostics(self.scan.terrain, geometry)
         return StationMeasurements(
             geometry=geometry,
-            sampling=curve.compare_sampling(max(2, self.scan.subdivisions)),
-            fresnel=fresnel_times(self.scan.terrain, geometry),
+            sampling=curve.compare_sampling(self.scan.time_grid(fine=True)),
+            contact_clearance=clearance,
+            fresnel=fresnel,
             terrain_errors=errors,
             terrain_warning=warning,
             stellar_modes=stellar.contact_shifts(curve)
@@ -212,8 +235,7 @@ def station_solution(scan: ContactScan, coords, epoch) -> StationPass:
     """Cache by physical aperture, scan and local epoch, independent of the campaign clock."""
     site = EarthLocation.from_geodetic(*coords)
     centre = Time(epoch, precision=6)
-    depth = np.empty(scan.intervals * scan.subdivisions + 1)
-    curve = scan._sample(site, centre, depth)
+    curve, depth = scan._sample(site, centre)
     return StationPass(scan, coords, site, centre, curve, depth)
 
 
@@ -236,34 +258,42 @@ def terrain_contact_errors(terrain, geometry: ContactGeometry):
     return estimates
 
 
-def fresnel_times(terrain, geometry: ContactGeometry):
-    """Local straight-edge crossing times at 550 nm for isolated, regular contacts."""
+def contact_diagnostics(terrain, geometry: ContactGeometry):
+    """Recheck clearance at interpolated UTCs and estimate straight-edge times."""
     curve = geometry.curve
     result = [None] * curve.endpoints.size
-    indices = [i for i in curve.contacts if curve.rates[i] is not None]
+    clearance = result.copy()
+    indices = list(curve.contacts)
     if not indices:
-        return result
+        return clearance, result
     radial, direction = geometry.radial[indices], geometry.starward[indices]
     tangent = np.cross(direction, radial)
     length = fresnel_length(geometry.light_time[indices])
     delta = (length / geometry.radius[indices])[:, None]
     # Sample both sides of the limb on the optical length scale.
+    centre = terrain.radii(radial, direction)
+    for i, residual in zip(indices, geometry.radius[indices] - centre, strict=True):
+        clearance[i] = float(residual)
     try:
         edges = [
-            terrain.radii(
+            centre
+            if k == 0
+            else terrain.radii(
                 np.cos(k * delta) * radial + np.sin(k * delta) * tangent, direction
             )
             for k in (-1, 0, 1)
         ]
     except OutsideLunarWindow:
-        return result
+        return clearance, result
     gradients = np.diff(edges, axis=0) / length
     for j, i in enumerate(indices):
         rate = curve.rates[i]
+        if rate is None:
+            continue
         tau = length[j] * np.hypot(1, gradients[:, j].mean()) / abs(rate)
         # Withhold the estimate at a turn, sharp corner or changing crossing speed.
         if abs(np.diff(np.arctan(gradients[:, j]))[0]) > np.radians(15):
             continue
         if curve.linear_crossing(i, tau):
             result[i] = float(tau)
-    return result
+    return clearance, result

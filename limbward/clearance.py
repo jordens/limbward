@@ -10,7 +10,8 @@ import numpy as np
 
 class SamplingComparison(NamedTuple):
     step: float
-    intervals: int
+    disagreement: float
+    longest: float
     max_contact_shift: float | None
 
 
@@ -164,15 +165,27 @@ class Clearance:
         # A known turn on either flank takes precedence over missing coverage.
         return max(shifts) if len(shifts) == 2 else "window"
 
-    def compare_sampling(self, stride):
-        """Compare ordered contacts on a coarser subset retaining both window ends."""
-        last = len(self.time) - 1
-        indices = np.r_[np.arange(0, last, stride), last]
-        coarse = Clearance(self.time[indices], self.value[indices])
+    def compare_sampling(self, grid):
+        """Seconds of opposing visibility on two grids spanning the same window."""
+        indices = self.time.searchsorted(grid)
+        if (
+            grid[0] != self.time[0]
+            or grid[-1] != self.time[-1]
+            or not np.array_equal(self.time[indices], grid)
+        ):
+            raise ValueError("Compare a subset spanning the same time window.")
+        coarse = Clearance(grid, self.value[indices])
+        # A boundary in just one solution toggles disagreement. Simultaneous
+        # transitions leave it unchanged, including at the two clipping limits.
+        edges = np.setxor1d(self.endpoints, coarse.endpoints, assume_unique=True)
+        durations = edges[1::2] - edges[::2]
         shift = None
         if self.contacts and len(self.dark) == len(coarse.dark):
             delta = self.endpoints[self.contacts] - coarse.endpoints[coarse.contacts]
             shift = float(np.max(abs(delta)))
         return SamplingComparison(
-            coarse.time[1] - coarse.time[0], len(coarse.dark), shift
+            coarse.time[1] - coarse.time[0],
+            durations.sum(),
+            durations.max(initial=0.0),
+            shift,
         )

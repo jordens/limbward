@@ -39,8 +39,8 @@ We use each instrument’s WGS84 position, converting mean-sea-level height to e
 
 | Array | Known state | Disagreement, global → 60 m | Contacts paired, global → 60 m | Flashes recovered, global → 60 m |
 |---|---:|---:|---:|---:|
-| ZC 1072, 2014 north | 969.42 s | 192.10 → 14.29 s | 28 → 130 of 136 | 1 → 51 of 57 |
-| ZC 2223, 2018 south | 1,662.36 s | 122.64 → 5.92 s | 38 → 109 of 118 | 6 → 39 of 47 |
+| ZC 1072, 2014 north | 969.42 s | 192.25 → 14.14 s | 28 → 130 of 136 | 1 → 51 of 57 |
+| ZC 2223, 2018 south | 1,662.36 s | 120.67 → 4.96 s | 38 → 112 of 118 | 6 → 42 of 47 |
 
 Why keep both measures? For an isolated flash of width *w* shifted by *d*, the non-overlapping portions total twice the smaller of |*d*| and *w*, provided both flashes lie inside the window. Omitting the flash altogether costs just *w*. A prediction can thus score better on duration by missing a flash than by getting its time wrong.
 
@@ -64,15 +64,15 @@ For these campaigns place the [official observations update](https://occultation
 
 The three telescopes in graze 2023/13 test whether good agreement in duration implies a correct sequence. We used Gaia DR3 3443011677589259136, the only DR3 source within 5 arcseconds of the XZ80Q position. Sôma independently identifies the same star. His diagram includes a height adjustment, so we compare directly to the recorded times. [Gaia source](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I/355/gaiadr3&Source=3443011677589259136) · [Sôma's reduction](https://mitsurusoma.higoyomi.com/files/sm230811al.png)
 
-On the 60 m grid, 27 of 41 eligible contacts paired with a mean absolute error of 0.057 s. Only four of 14 flashes had both ends reproduced. Almost all the disagreement was **missed darkness** (1.995 s of 1.997 s). The calculation stayed bright through nearly all of the ten remaining flashes, merging them across brief recorded disappearances.
+On the 60 m grid, 27 of 41 eligible contacts paired with a mean absolute error of 0.056 s. Only four of 14 flashes had both ends reproduced. Almost all the disagreement was **missed darkness** (1.957 s of 1.961 s). The calculation stayed bright through nearly all of the ten remaining flashes, merging them across brief recorded disappearances.
 
-Could timing tolerances explain the missing darkness? After trimming the endpoints, 1.47 s of missed darkness remained in 198.70 s. Three dark interiors stayed bright throughout in the model. Halving the maximum step from 50 to 25 ms with `--subdivisions 10` preserved all pair and flash counts and changed total disagreement by about 1 ms. Neither check removes the discrepancy.
+Could timing tolerances explain the missing darkness? After trimming the endpoints, 1.44 s of missed darkness remained in 198.70 s. Three dark interiors stayed bright throughout in the model. Halving the maximum step from 50 to 25 ms with `--subdivisions 10` preserved all pair and flash counts and changed total disagreement by less than 1 ms. Neither check removes the discrepancy.
 
 ### XZ 13749, Hannut, 25 October 2024
 
-The converse occurs at the two stations of graze 2024/8. We used Gaia DR3 684705168093860608, which matches SAO 80604 in position and proper motion. With 60 m terrain the replay recovered all 15 flashes and paired 30 of 30 contacts at one telescope and four of six at the other. The paired mean absolute error was 0.082 s.
+The converse occurs at the two stations of graze 2024/8. We used Gaia DR3 684705168093860608, which matches SAO 80604 in position and proper motion. With 60 m terrain the replay recovered all 15 flashes and paired 30 of 30 contacts at one telescope and four of six at the other. The paired mean absolute error was 0.079 s.
 
-Yet the prediction contained 44 contacts in the two windows. Across 221.630 s of known state it missed 9.196 s of darkness, of which 8.142 s survived trimming. Recovering every flash still left substantial errors in the duration of occultation.
+Yet the prediction contained 44 contacts in the two windows. Across 221.630 s of known state it missed 9.091 s of darkness, of which 8.045 s survived trimming. Recovering every flash still left substantial errors in the duration of occultation.
 
 ## South Leigh
 
@@ -88,10 +88,10 @@ python tests/test_observed_contacts.py SouthLeigh
 
 **81 Tauri, 2017.** The observer identified the forecast contacts corresponding to the video times (reported accuracy 0.040 s). The third measured contact appears out of order in the presentation. Four of the 13 timed contacts fall between the two excerpts in the [archived light curves](https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=B/occ/moon&SAO=93978), so the excerpts alone cannot reconstruct the sequence. Three forecast-only bright-limb rows lack sufficient visibility for scoring. We sum state disagreement from 19:16:00 UTC through the final timed disappearance at 19:18:19.569. The forecast position was about 7 m from the telescope. [IOTA reduction](https://www.stargazer.me.uk/grazes/2017-02-05_GRAZE_81Tau%20SouthLeigh/Reduction-text.JPG) · [Forecast and comparison, slides 10 and 19](https://esop36.de/lections/ESOP36-Graze_Occultation_of_81Tau.pdf#page=19)
 
-**SAO 109952, 2020.** The screenshot shows ten forecast contacts and the archive gives eight video UTCs (reported accuracy 0.010 s). The forecast and telescope positions differ by 16 m. Replaying the fine grid at the forecast position preserves the eight contacts but changes their mean absolute timing error from 0.056 s to 0.031 s. Even this small site difference matters when comparing close predictions. [Forecast screenshot](https://www.stargazer.me.uk/grazes/2020-02-27_GRAZE_S109952_SouthLeigh/780m%20South_GRAZPREP.JPG) · [Archived station and UTCs](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatNum=109952&Graze=G)
+**SAO 109952, 2020.** The screenshot shows ten forecast contacts and the archive gives eight video UTCs (reported accuracy 0.010 s). The forecast and telescope positions differ by 16 m. The comparison therefore includes the effect of using the actual telescope position in the replay. [Forecast screenshot](https://www.stargazer.me.uk/grazes/2020-02-27_GRAZE_S109952_SouthLeigh/780m%20South_GRAZPREP.JPG) · [Archived station and UTCs](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatNum=109952&Graze=G)
 
 ## Spica
 
-At Paint Rock the replay recovered both sequences, yet the timing errors differed between telescopes. With a 50 ms scan step, the ten Dunham1 video contacts gave a mean absolute timing error of 0.046 s and a mean absolute clearance of 7.5 m. The eight Dunham2 contacts gave 0.142 s and 22.7 m. A separate trial including lunar translation across ridge depths shifted each contact by less than 0.023 s and preserved the sequence. [Station records](paint-rock-2024.json) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles4.zip)
+At Paint Rock the replay recovered both sequences, yet the timing errors differed between telescopes. With local refinement of a 50 ms scan, the ten Dunham1 video contacts gave a mean absolute timing error of 0.047 s and a mean absolute clearance of 7.7 m. The eight Dunham2 contacts gave 0.146 s and 23.3 m. Both timing and clearance show the larger discrepancy at the second telescope. [Station records](paint-rock-2024.json) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles4.zip)
 
 A published limit tests a different quantity. Across 73 sea-level entries in Occult’s southern path, Limbward’s closest approach was 0.07–1.26 s later. Solar cusp angles agreed within 0.032° across both limits. Component identity matters here because Occult places component Ab’s path about 100 m south and 0.2 s earlier than Aa’s. Limbward models one point source per project. [Event](spica-2024.json) · [Path rows](spica-occult-path.csv) · [Occult southern path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Northern path](https://occultations.org/publications/rasc/2024/20241127SpicaNlimit.txt) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles1.zip)

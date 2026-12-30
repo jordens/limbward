@@ -10,6 +10,8 @@ from scipy.ndimage import map_coordinates
 from .fetch import digest
 from .geometry import REFERENCE_KM
 
+SKYLINE_TOLERANCE = 0.03  # metres on the interpolated surface
+
 POLAR_SOURCES = {
     -1: "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_60MPP_ADJ.TIF",
     1: "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp_NP/LDEM_60N_60MPP_ADJ.TIF",
@@ -88,7 +90,7 @@ class LolaTerrain:
             )
 
     def radii(self, radial, starward, *, sides=False, depth_m=None):
-        """Maximise projected radius within 0.25 m. Optionally write the attaining sample's signed depth."""
+        """Bound the maximum projected radius and optionally record its signed depth."""
         best = self.patch(radial)[0]
         owner, lo, hi, speed = self.patch_intervals(radial, starward, best, sides)
         if sides:
@@ -113,7 +115,7 @@ class LolaTerrain:
                 np.minimum.at(depth, index[wins], radii[wins] * np.sin(mid[wins]))
             upper = np.minimum(high, radii + slope * speed[owner] * (hi - lo) / 2)
             nearest = np.minimum(abs(lo), abs(hi))
-            contenders = upper * np.cos(nearest) > best[index] + 0.25
+            contenders = upper * np.cos(nearest) > best[index] + SKYLINE_TOLERANCE
             if not np.any(contenders):
                 break
             lo, mid, hi = lo[contenders], mid[contenders], hi[contenders]

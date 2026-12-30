@@ -15,6 +15,7 @@ from astropy.utils import iers
 from limbward.corridor import mean_limit
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.geometry import (
+    atmospheric_offset,
     ground_point,
     location,
     observing_circumstances,
@@ -85,13 +86,34 @@ class SpicaPath(unittest.TestCase):
             iers.conf.set_temp("auto_download", False),
             spice.KernelPool([str(DATA / k) for k in KERNELS]),
         ):
-            projected, ray, passage = shadow_track(site, times, star)
+            track = shadow_track(site, times, star)
+            passage = track.lunar_epochs
             info = observing_circumstances(site, times[0], star, event["star"])
             earth, _ = spice.spkpos("EARTH", et, "J2000", "NONE", "SSB")
             sun, _ = spice.spkpos("SUN", et, "J2000", "NONE", "SSB")
             moon, _ = spice.spkpos("MOON", passage, "J2000", "NONE", "SSB")
             moon_now, _ = spice.spkpos("MOON", et, "J2000", "NONE", "SSB")
-            observer = earth + site.get_gcrs_posvel(times)[0].xyz.to_value(u.km).T
+            station = site.get_gcrs_posvel(times)[0]
+            observer = earth + station.xyz.to_value(u.km).T
+            state, _ = spice.spkezr("MOON", passage, "J2000", "NONE", "SSB")
+            beta = state[:, 3:] / spice.clight()
+            along = np.sum(track.starward * beta, axis=1)
+            speed = along + np.sqrt(1 - np.sum(beta**2, axis=1) + along**2)
+            ray = speed[:, None] * track.starward - beta
+            air = atmospheric_offset(site, times, station, ray)
+            projected = observer - moon + air
+            projected -= np.sum(projected * ray, axis=1)[:, None] * ray
+            # At either end of the depth search, compare with the Moon's
+            # ephemeris evaluated at the photon's own passage epoch.
+            for depth in (-200, 200):
+                distance = np.linalg.norm(observer - moon) + depth
+                centre, _ = spice.spkpos(
+                    "MOON", et - distance / spice.clight(), "J2000", "NONE", "SSB"
+                )
+                point = observer - centre + distance * ray + air
+                np.testing.assert_allclose(
+                    np.cross(point - track.projected, track.starward), 0, atol=1e-5
+                )
         p = unit(star - observer)
         from_sun = observer - sun
         e = unit(from_sun)

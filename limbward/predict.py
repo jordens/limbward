@@ -334,7 +334,11 @@ def array_profile(array, stations, active, placement):
     modes = selected.modes if selected else array.stellar_modes(site, centre)
     if modes is not None:
         cut["stellar_cut"] = stellar_cut(modes, shift)
-    stride = scan.subdivisions if selected else 1
+    columns = (
+        profile.time.searchsorted(scan.time_grid(fine=True)[:: scan.subdivisions])
+        if selected
+        else slice(None)
+    )
     receive = ephemeris_time(centre + seconds * u.s)
     distance_km = spice.clight() * (receive - transect.track.lunar_epochs)
     plane_km = np.sqrt(distance_km**2 - np.sum(transect.track.projected**2, axis=1))
@@ -348,8 +352,8 @@ def array_profile(array, stations, active, placement):
         skyline_illumination(
             terrain,
             *transect.track,
-            profile.relief[::stride],
-            profile.depth[::stride],
+            profile.relief[columns],
+            profile.depth[columns],
         )
     )
     if event.get("observations"):

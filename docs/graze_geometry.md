@@ -100,21 +100,28 @@ $$
  B(t_\ell)^T\{O(t)+\ell s_0-M(t_\ell)\}\in K .
 $$
 
-Evaluating a different body position at each depth would prevent a single projection of the frozen surface. Limbward uses the [centre light time](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/abcorr.html) for the entire depth search. It solves $c(t-t_m)=\lVert M(t_m)-O(t)\rVert$ and evaluates both $M$ and $B$ at $t_m$. The earlier projection now applies with $x=O(t)-M(t_m)$.
+How much does the Moon move while the photon crosses the relief? First solve for the [centre light time](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/abcorr.html), $D/c=t-t_m$, with $D=\lVert M(t_m)-O(t)\rVert$. Write $\ell=D+z$. At passage the Moon is at $M(t_m-z/c)$. Expanding about $t_m$ gives
 
-The remaining error depends on depth. Put $D=c(t-t_m)$. A point at distance $\ell$ is evaluated at a time differing by $(\ell-D)/c$ from its passage epoch. A bound on its displacement is the absolute time difference times an upper bound on the sum of barycentric translation speed and rotation speed at that radius. For uniform translation with velocity $v_M$, expanding $M(t_\ell)$ about $t_m$ gives the relative direction $s_0+v_M/c$ before normalization, anchored at $O+Ds_0-M(t_m)$. This supplies a [test of the approximation](https://github.com/jordens/limbward/blob/main/benchmarks/observations.md#spica) at particular apertures.
+$$
+O(t)+\ell s_0-M(t_\ell)
+\simeq O(t)+D s_0-M(t_m)+z(s_0+v_M/c),
+$$
+
+where $v_M$ is the Moon’s **barycentric** velocity at $t_m$. Hence one straight line suffices for uniform translation. Its anchor is the photon position at centre passage. Tilting a line through the telescope would apply the correction across the entire Earth–Moon distance.
+
+At 30 km/s a kilometre of depth can move the relative ray by 0.10 m. Limbward includes this translation and holds orientation fixed at $t_m$. Over $|z|\leq 200$ km, a surface speed of 5 m/s gives at most 3.4 mm of rotation error. An acceleration bounded by $0.01$ m/s² contributes at most $\tfrac12 a(z/c)^2$, below 3 nm. These estimates concern passage across the relief. Errors in the supplied centre and orientation enter separately.
 
 ### Which bending changes a contact?
 
 At a geometric contact the star and the adjacent limb share a ray into the aperture. A telescope rotation, observer aberration or common refraction of that direction preserves their coincidence. The recording measures flux against reception time. Back-tracing the stellar ray through the atmosphere selects its path above the air. Relative to the vacuum ray through the same aperture, this path is displaced toward the projected zenith. A timing shift can result even with perfect telescope tracking. One contact alone cannot separate that shift from a stellar-position or skyline error. [Labriji et al. (2022), atmospheric ray displacement](https://arxiv.org/abs/2203.03459)
 
-Limbward represents solar bending by an effective direction $s$ and atmospheric displacement by a transverse vector $d$. For the fixed aperture the corrected intercept is
+Let $s$ be the solar-deflected chord direction and $d$ the transverse atmospheric displacement derived [below](#physical-corrections-to-the-ray). The field sheet compares optical corrections in the plane normal to $s$, where $p=P_s\{O(t)-M(t_m)\}+d$. For terrain, substitute the corrected chord in the moving-body equation. With $w=(s+v_M/c)/|s+v_M/c|$ the impact vector becomes
 
 $$
-p=P_s\{O(t)-M(t_m)\}+d.
+p_{\mathrm{terrain}}=P_w\{O(t)+Ds-M(t_m)+d\}.
 $$
 
-The [bending calculations](#physical-corrections-to-the-ray) below explain how the two terms are obtained. Their purpose here is to fix a particular path through the shadow plane.
+The skyline search and lunar angles use this vector and $w$. The physical direction $s$ still determines the atmospheric path and the axes for reporting ray displacements.
 
 ### Reading a ray displacement
 
@@ -262,7 +269,7 @@ The polar search uses an outer radius of 1,750 km, above the [published lunar hi
 
 On the global grid a radian of longitude covers less ground near a pole. At colatitude $\theta$ the arc length on the unit sphere is $\sin\theta$ times the longitude increment. To bound the gradient per radian of arc, divide the longitude derivative by the smallest sine of colatitude in the patch. In the last half cell the longitude derivative decreases linearly to zero at the pole. The ratio $\theta/\sin\theta$ increases away from the pole, so the outer ring bounds the ratio throughout that cap (using distance from the nearer pole as $\theta$). In this metric the meridian has unit speed.
 
-**Stopping rule.** Shubert showed how a bound on the rate of change can bracket a global maximum on an interval. Here the bilinear patch slopes and projection supply the upper bound above, and midpoint evaluations give attained radii. The [terrain solver](../limbward/terrain.py) bisects intervals whose upper bounds exceed the largest attained value by more than 0.25 m. At termination the returned value lies within 0.25 m of the maximum of the reconstructed surface, up to floating-point rounding. DEM error, subpixel relief and time sampling enter separately. [Shubert (1972), bounded one-dimensional maximization](https://doi.org/10.1137/0709036)
+**Stopping rule.** Shubert showed how a bound on the rate of change can bracket a global maximum on an interval. Here the bilinear patch slopes and projection supply the upper bound above, and midpoint evaluations give attained radii. The [terrain solver](../limbward/terrain.py) bisects intervals whose upper bounds exceed the largest attained value by more than 0.03 m. At termination the returned value lies within 0.03 m of the maximum of the reconstructed surface, up to floating-point rounding. DEM error, subpixel relief and time sampling enter separately. [Shubert (1972), bounded one-dimensional maximization](https://doi.org/10.1137/0709036)
 
 **What the tolerance buys.** If the surface were exactly spherical, the candidate at zero depth would already be the maximum. With relief, the search limits how much higher another crest on the interpolated surface could be. What if the grid itself is wrong?
 
@@ -280,7 +287,17 @@ An exact zero at a knot belongs to both adjoining segments. If both neighbours a
 
 Equal signs at the two samples guarantee a constant state for the linear interpolant. The physical track might have crossed the outline twice. For a smooth clearance curve on a time interval of half-width $w$, a sufficient exclusion test would be $|C(t_{\mathrm{mid}})|>w\sup|\dot C|$, with additional margin for uncertainty in the midpoint value. This follows by bounding the change from the midpoint to either end. The grid alone supplies no such derivative bound.
 
-Limbward instead repeats the crossing calculation on a coarser subset retaining both ends. Away from exact zeros, every coarse dark run retains a dark sample, and the intervening bright samples persist. Equal run counts therefore permit ordered endpoint comparisons. An excursion between fine samples can still escape both grids. The comparison measures sensitivity to the sampling step. Decimal places on a time stamp describe how the result is displayed.
+On an interval of length $h$ with $|C''|\leq K$, linear interpolation errs by at most $Kh^2/8$, from the maximum of $(t-t_i)(t_{i+1}-t)/2$. Dividing the step by 16 reduces this bound by a factor of 256. Limbward does this once wherever the smaller endpoint distance from zero is at most the absolute change in clearance across the step. That includes all sign changes and some close approaches. A switch between ridges can violate the curvature assumption.
+
+Two checks answer different questions. At each interpolated contact UTC, the solver evaluates the skyline again and records ray minus skyline in metres as `contact_clearance`. This tests the location of that crossing. To include unmatched intervals, let $F$ and $G$ be the times hidden with and without refinement on the same window. The field sheet reports the duration of $(F\setminus G)\cup(G\setminus F)$ and its longest continuous stretch. A vanishingly short dip contributes a vanishingly short disagreement. A feature between samples can escape both checks.
+
+### What does a ten-centimetre budget cover?
+
+The target is 0.10 m of combined numerical displacement on the adopted surface. Allow 0.02 m for the ray and passage epoch, 0.03 m for the skyline search and 0.05 m for following the crossing in time. Add bounds on systematic errors directly. Only the skyline search has a general stopping bound here. In particular, a small residual at a sampled crossing cannot certify a whole window.
+
+A 0.10 m normal displacement corresponds to 1 ms at 100 m/s normal speed. Near tangency that conversion fails. If the clearance error is bounded by $b$ throughout a window, the two states can differ only where $|C|\leq b$. For $C=k(t-t_0)^2/2$ with $k>0$, this interval lasts $2\sqrt{2b/k}$. Its duration remains meaningful when the perturbed curve has no crossing. For station placement, use the [ground projection](#from-the-shadow-plane-to-the-ground) instead. A 0.10 m transverse error along the projected stellar azimuth corresponds to 0.58 m on level ground at 10° altitude.
+
+These are computational scales conditional on the inputs. At mean lunar distance a stellar direction error of just 0.054 mas already shifts the ray by 0.10 m. Survey, terrain and astronomical errors require their own evidence.
 
 ## How reliable is a contact time?
 
@@ -528,8 +545,28 @@ $$
 \int_0^\infty \frac{l}{r(l)}\exp\!\left[-\frac{r(l)-R}{H}\right]\,dl .
 $$
 
-Limbward integrates in the variable $(r-R)/H$ with 12-point Gauss–Laguerre quadrature. It applies zero displacement for $\mu\leq 0$.
+Can we evaluate this without numerical quadrature? Set $x=(r-R)/H$ and $\epsilon=H/R$. The scalar multiplying $u-\mu s$ becomes
+
+$$
+\frac A\epsilon\int_0^\infty e^{-x}\left(1-
+\frac{\mu}{\sqrt{\mu^2+2\epsilon x+\epsilon^2x^2}}\right)dx .
+$$
+
+Near the horizon $2\epsilon x$ competes with $\mu^2$. Keep both and expand only in $r_*=\epsilon^2x^2/(\mu^2+2\epsilon x)$. Put $q=\mu/\sqrt{2\epsilon}$ and $S=1-\sqrt{\pi}\,q\,\mathrm{erfcx}(q)$, where $\mathrm{erfcx}(q)=e^{q^2}\mathrm{erfc}(q)$. Substitution of $\sqrt{q^2+x}$ gives the leading integral $S$. Integrating the linear correction by parts gives the scalar used in the solver,
+
+$$
+A\left[\frac S\epsilon+\frac{\tfrac12-q^2+(2q^4+2q^2-\tfrac12)S}{4}\right].
+$$
+
+The remainder of $(1+r_*)^{-1/2}$ after the linear term lies between zero and $3r_*^2/8$. Using $\int_0^\infty x^2e^{-x}dx=2$ bounds the displacement error by
+
+$$
+\frac{3A\epsilon}{16}\max_{y\geq0}\frac{\sqrt y}{(1+y)^{5/2}},
+\qquad y=\frac{\mu^2}{2\epsilon x}.
+$$
+
+The maximum at $y=1/4$ gives less than 0.163 mm at standard sea-level pressure, scaling linearly with pressure. This bounds the evaluation of the exponential model. A 1% error in the column already shifts a 10 m displacement by 0.10 m. Pressure, wavelength and the actual vertical profile therefore matter much more than additional integration precision. The search uses the continuous tangent limit at the horizon. Station scans require the star above the horizon at both ends.
 
 In the plane-stratified limit, Snell's law gives a first-order horizontal shortfall of $A\tan z\sec^2 z$ at vacuum zenith distance $z$. Projection perpendicular to the ray multiplies this by $\cos z$, giving Wallner’s flat-atmosphere shift $b=A\tan z\sec z$. Labriji et al. compared this expression with ray tracing through a spherical atmosphere and found agreement within 1% up to $z=55^\circ$ for their reference conditions. That comparison tests the flat approximation. The integral above uses spherical geometry and an exponential profile. [Wallner (1976), atmospheric dispersion](https://doi.org/10.1117/12.954746) · [Labriji et al. (2022), Eq. 1 and numerical comparison](https://arxiv.org/abs/2203.03459)
 
-A pressure departure common to an array changes the atmospheric column at all stations. Each station projects that displacement using its own zenith and ray direction. Each crossing then has its own slope and speed. To assess the survival of a shallow feature, vary the shared input across the array and recompute the sequences together. [Trace an issued prediction](data-acquisition.md#tracing-an-issued-prediction)
+A pressure departure common to an array changes the atmospheric column at all stations. Each station projects that displacement using its own zenith and ray direction. Each crossing then has its own slope and speed. To measure the effect on a shallow feature, vary the shared input across the array and compare clearances at common UTCs. [Trace an issued prediction](data-acquisition.md#tracing-an-issued-prediction)

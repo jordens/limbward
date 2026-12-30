@@ -23,6 +23,7 @@ from .geometry import (
 from .ground import GLO90_NOTICE, elevation_accuracy, surface_record
 from .station_tracks import contact_edge_difference_m
 from .templating import aperture_height, display_utc
+from .terrain import SKYLINE_TOLERANCE
 
 
 @dataclass(frozen=True)
@@ -257,6 +258,7 @@ def astrometry_notes(campaign, event, circumstances):
 def light_path_notes(campaign, event, circumstances):
     if campaign.get("ray_model") in (
         "solar-monopole-midpoint",
+        "solar-midpoint-standard-air-v1",
         RAY_MODEL,
     ):
         text = "Solar gravitational deflection is evaluated to first order at the midpoint of the Earth–Moon chord."
@@ -284,7 +286,7 @@ def light_path_notes(campaign, event, circumstances):
                     f"{abs(tangent):.1f} m {'clockwise' if tangent >= 0 else 'counterclockwise'} "
                     "about the lunar centre, celestial north up and east left)."
                 )
-            if campaign["ray_model"] == RAY_MODEL:
+            if campaign["ray_model"] != "solar-monopole-midpoint":
                 text += (
                     " Lateral displacement uses the first moment of curvature along the vacuum ray. "
                     f"Refractivity falls exponentially above a sphere of radius {ATMOSPHERE_RADIUS_M / 1000:,.0f} km "
@@ -296,7 +298,10 @@ def light_path_notes(campaign, event, circumstances):
                     f" Measured {reading['hpa']:g} hPa at {reading['latitude']:.5f}°, "
                     f"{reading['longitude']:.5f}°, {reading['height']:g} m ({reading['utc']})."
                 )
-            elif circumstances.get("model_pressure_hpa"):
+            elif (
+                circumstances.get("model_pressure_hpa")
+                and amplitude * 10 >= 0.1 * circumstances["model_pressure_hpa"]
+            ):
                 text += f" Raising aperture pressure by 10 hPa adds {amplitude * 10 / circumstances['model_pressure_hpa']:.2g} m toward projected zenith."
             if altitude is not None and altitude < 10:
                 text += " Near the horizon the first-order atmosphere is poorly constrained."
@@ -342,7 +347,10 @@ def terrain_notes(campaign, site, circumstances):
     if terrain.startswith(
         ("Adjusted south-polar LOLA", "Adjusted north-polar LOLA", "Global LOLA")
     ):
-        terrain += f" Reference radius {REFERENCE_KM:,.1f} km. At each lunar angle the skyline is the outermost terrain projected parallel to the stellar ray. Search tolerance 0.25 m on the interpolated surface."
+        tolerance = (
+            SKYLINE_TOLERANCE if campaign.get("ray_model") == RAY_MODEL else 0.25
+        )
+        terrain += f" Reference radius {REFERENCE_KM:,.1f} km. At each lunar angle the skyline is the outermost terrain projected along the ray relative to the Moon. Search tolerance {tolerance:g} m on the interpolated surface."
         heights = [
             entry["height_m"]
             for pair in (site or {}).get("terrain_contact_errors", [])
@@ -385,19 +393,19 @@ def terrain_notes(campaign, site, circumstances):
             )
     timing = []
     if dt := campaign.get("station_step_seconds"):
-        timing.append(
-            f"Contact times are interpolated between clearance samples spaced {dt:g} s apart."
-        )
-        if comparison := (site or {}).get("sampling_comparison"):
-            coarse, fine = int(comparison["coarse_intervals"]), len(site["dark"])
-            count = f"{fine} → {coarse}" if coarse != fine else f"{fine} at both steps"
+        comparison = (site or {}).get("sampling_comparison", {})
+        if "disagreement" in comparison:
             timing.append(
-                f"Dark interval count with a {comparison['coarse_step_s']:g} s check grid: {count}."
+                f"Without local refinement of the {dt:g} s scan, predicted visibility differs "
+                f"for {comparison['disagreement']:.3f} s in total "
+                f"({comparison['longest']:.3f} s longest stretch)."
             )
-            if "max_contact_shift_s" in comparison:
+            if comparison["max_contact_shift"]:
                 timing.append(
-                    f"Maximum absolute time difference of contacts paired in time order {1000 * comparison['max_contact_shift_s']:.2g} ms."
+                    f"Contacts paired in order shift by up to {1000 * comparison['max_contact_shift']:.2g} ms."
                 )
+        else:
+            timing.append(f"Station scan spacing up to {dt:g} s.")
     if timing:
         yield ModelNote("Contact timing", " ".join(timing))
     if not site and campaign.get("transect") and not campaign.get("active_station"):

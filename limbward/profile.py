@@ -142,10 +142,9 @@ def draw_sunlight(ridge, campaign, trace_time, relief):
     return keys
 
 
-def draw_terrain_profile(ridge, campaign, time, *, standalone):
+def draw_terrain_profile(ridge, campaign, trace_time, *, standalone):
     """Colour the skyline and interior crests on the same visible depth scale."""
     relief = np.asarray(campaign["relief"]) / 1000
-    trace_time = np.linspace(time[0], time[-1], relief.size)
     left, right = ridge.get_xlim()
     low, high = ridge.get_ylim()
 
@@ -230,7 +229,6 @@ def draw_terrain_profile(ridge, campaign, time, *, standalone):
 
 def draw_limb(ridge, counts, campaign, time, *, standalone):
     relief = np.asarray(campaign["relief"]) / 1000
-    trace_time = np.linspace(time[0], time[-1], relief.size)
     floor = np.min(campaign.get("side_relief", campaign["relief"])) / 1000
     low = min(-0.2, floor - 0.1)
     high = max(0.2, relief.max() + 0.1)
@@ -250,7 +248,7 @@ def draw_limb(ridge, counts, campaign, time, *, standalone):
     counts.axhline(0, color=ray_colour, linewidth=CUT_WIDTH)
     ridge.set_ylim(*campaign.get("plot_limits", {}).get("relief_km", (low, high)))
     ridge.set_ylabel("Above reference ray (km)")
-    sunlight = draw_sunlight(ridge, campaign, trace_time, relief)
+    sunlight = draw_sunlight(ridge, campaign, time, relief)
     handles, _ = ridge.get_legend_handles_labels()
     if standalone and (handles or sunlight):
         ridge.figure.legend(
@@ -384,7 +382,6 @@ def focus_contacts(campaign, panels):
     utc = np.concatenate([contact_times(s) for s in sites])
     time = np.asarray(campaign["profile"])[:, 0]
     relief = np.asarray(campaign["relief"]) / 1000
-    sample_time = np.linspace(time[0], time[-1], len(relief))
 
     def frame(axis, x, height, include):
         ticks = [line for line in axis.lines if line.get_marker() == TICKUP]
@@ -410,7 +407,7 @@ def focus_contacts(campaign, panels):
     )
     frame(
         ridge,
-        sample_time,
+        time,
         relief,
         contact_times(selected) if selected else np.array([]),
     )

@@ -116,16 +116,10 @@ def measurement_record(measured: "StationMeasurements", shift):
     geometry, sampling = measured.geometry, measured.sampling
     curve = geometry.curve
     dips, gaps = curve.extrema
-    comparison = {
-        "coarse_step_s": sampling.step,
-        "coarse_intervals": sampling.intervals,
-    }
-    if sampling.max_contact_shift is not None:
-        comparison["max_contact_shift_s"] = sampling.max_contact_shift
     record = {
         "window": [curve.time[0] + shift, curve.time[-1] + shift],
-        "sampling_sensitive": len(curve.dark) != sampling.intervals,
-        "sampling_comparison": comparison,
+        "sampling_comparison": sampling._asdict(),
+        "contact_clearance": pairs(measured.contact_clearance),
         "dark": [[a + shift, b + shift] for a, b in curve.dark],
         "clipped": list(curve.clipped),
         "radial_rate_m_s": pairs([-r if r is not None else None for r in curve.rates]),

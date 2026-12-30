@@ -53,14 +53,14 @@ class PolarLimb(unittest.TestCase):
             terrain.radii(radials, directions, sides=True),
             [[expected, other], [other, expected]],
             rtol=0,
-            atol=0.25,
+            atol=0.03,
         )
         depth = np.empty(2)
         np.testing.assert_allclose(
             terrain.radii(radials, directions, depth_m=depth),
             expected,
             rtol=0,
-            atol=0.25,
+            atol=0.03,
         )
         np.testing.assert_allclose(
             depth, np.array([-1, 1]) * (radius + 900) * np.sin(beta), rtol=0, atol=1
@@ -103,7 +103,7 @@ class PolarLimb(unittest.TestCase):
             terrain.display_radii(midpoint[None]), radius + 500, rtol=0, atol=1e-6
         )
         lower = (radius + 500) * np.cos(beta - origin)
-        self.assertGreaterEqual(edge + 0.25, lower)
+        self.assertGreaterEqual(edge + 0.03, lower)
         self.assertLessEqual(edge, radius + 500)
         terrain.height[198, 203] = np.nan
         self.assertTrue(np.isnan(terrain.display_radii(midpoint[None])[0]))

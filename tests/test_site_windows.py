@@ -23,6 +23,7 @@ from limbward.geometry import (
     atmospheric_offset,
     bright_limb_gap,
     location,
+    moving_ray,
     pressure_ratio,
     propagated_star,
     shadow_track,
@@ -139,6 +140,7 @@ class CampaignClock(unittest.TestCase):
         event = {
             "active_station": "A",
             "axis_angle_track": [[0, 14], [2, 11], [4, 10]],
+            "profile": [[0, 0], [2, 0], [4, 0]],
             "relief": [0, 1000, 0],
             "sphere_height_km": [0, 0, 0],
             "stations": [
@@ -170,7 +172,7 @@ class CampaignClock(unittest.TestCase):
         self.assertIsNotNone(clock)
         np.testing.assert_allclose(contacts, [2, 4 / 3])
         self.assertAlmostEqual(contact_edge_difference_m(event), 4000 / 3)
-        event.update(epoch="2026-01-01T00:00:00Z", profile=[[0, 0], [4, 0]])
+        event["epoch"] = "2026-01-01T00:00:00Z"
         panels = timeline_panels(event)
         limb, timeline, counts = panels["limb"], panels["timeline"], panels["counts"]
         self.assertAlmostEqual(limb.bbox.xmax, counts.bbox.xmin)
@@ -229,6 +231,25 @@ class CampaignClock(unittest.TestCase):
             self.assertEqual(nearest_utc_minute(Time(utc)), Time(minute))
 
 
+class MovingMoon(unittest.TestCase):
+    def test_photon_at_passage(self):
+        direction = np.array([[0.0, 0.0, 1.0]])
+        anchor = np.array([[1737.0, 2.0, 4.0]])
+        for speed in (-30.0, 0.0, 30.0):
+            velocity = speed * np.array([[0.8, 0.0, 0.6]])
+            track = moving_ray(anchor, direction, velocity, np.zeros(1))
+            for depth in (-200.0, 0.0, 200.0):
+                photon = anchor + depth * direction
+                moon = -velocity * depth / 299792.458
+                relative = photon - moon
+                np.testing.assert_allclose(
+                    relative - np.sum(relative * track.starward) * track.starward,
+                    track.projected,
+                    rtol=0,
+                    atol=1e-10,
+                )
+
+
 class AtmosphericPath(unittest.TestCase):
     def test_incoming_asymptote_at_low_altitude(self):
         site = location({"longitude": 0, "latitude": 0, "height": 0})
@@ -239,9 +260,9 @@ class AtmosphericPath(unittest.TestCase):
                 position.xyz.to_value(u.m).T[0]
             )  # Geodetic normal at the equator.
             east = unit(np.cross([0, 0, 1], up))
-            altitude = np.deg2rad(17)
-            ray = up * np.sin(altitude) + east * np.cos(altitude)
-            (offset,) = atmospheric_offset(site, times, position, ray[None, :])
+            altitudes = np.deg2rad([0.0, 0.1, 2.3, 5.0, 10.0, 17.0, 45.0, 85.0, 90.0])
+            rays = up * np.sin(altitudes[:, None]) + east * np.cos(altitudes[:, None])
+            offset = atmospheric_offset(site, times, position, rays)
             reading = {
                 "hpa": 1013.25,
                 "height": 840,
@@ -250,19 +271,24 @@ class AtmosphericPath(unittest.TestCase):
                 "utc": "2019-03-26T03:30:00Z",
             }
             scale = pressure_ratio({"pressure_reading": reading})
-            (measured,) = atmospheric_offset(site, times, position, ray[None, :], scale)
+            measured = atmospheric_offset(site, times, position, rays, scale)
             np.testing.assert_allclose(measured, offset * np.exp(0.1))
 
         # First moment of ray curvature, integrated along straight-ray distance
-        # in scale heights. This avoids the production height quadrature.
+        # in scale heights, independently of the expansion in height.
         radius = 6371000 / 8400
 
-        def moment(s):
+        def moment(s, altitude):
             r = np.sqrt(radius**2 + 2 * radius * s * np.sin(altitude) + s**2)
             return s * np.exp(radius - r) * radius / r
 
-        expected = 2.3 * quad(moment, 0, np.inf)[0] * (up - ray * np.sin(altitude))
-        np.testing.assert_allclose(1000 * offset, expected, atol=1e-5, rtol=0)
+        for altitude, ray, actual in zip(altitudes, rays, offset, strict=True):
+            expected = (
+                2.3
+                * quad(moment, 0, np.inf, args=(altitude,))[0]
+                * (up - ray * np.sin(altitude))
+            )
+            self.assertLess(np.linalg.norm(1000 * actual - expected), 0.00017)
 
 
 class BrightLimb(unittest.TestCase):

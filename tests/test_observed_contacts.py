@@ -19,7 +19,6 @@ from limbward.clearance import Clearance
 from limbward.comparison import comparison_axes, comparison_figure
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.geometry import (
-    atmospheric_offset,
     location,
     propagated_star,
     shadow_track,
@@ -260,7 +259,7 @@ class PaintRock(unittest.TestCase):
                         np.array(profile["ray_m"])[report["indices"]]
                         - np.array(profile["edge_m"])[report["indices"]]
                     )
-                    np.testing.assert_allclose(residual, 0, atol=1)
+                    np.testing.assert_allclose(residual, 0, atol=0.1)
                     lo, hi = np.array(report["clearance_range_m"]).T
                     self.assertTrue(np.all((lo <= residual) & (residual <= hi)))
                     _, (base,), _, _ = comparison_axes([profile])
@@ -285,10 +284,7 @@ class Tunstall(unittest.TestCase):
             seconds = timeline.time
             times = Time(window_centre) + seconds * u.s
             instrument = location(site)
-            track = shadow_track(instrument, times, star)
-            position, _ = instrument.get_gcrs_posvel(times)
-            air = atmospheric_offset(instrument, times, position, track.starward)
-            unbent = track._replace(projected=track.projected - air)
+            unbent = shadow_track(instrument, times, star, pressure_scale=0)
             vacuum = Clearance(seconds, sample_limb(terrain, unbent).clearance).dark
         # Whole-second contacts on Appleton's video, relative to 03:30 UTC.
         video = next(

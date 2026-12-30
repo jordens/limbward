@@ -10,17 +10,17 @@ from astropy import units as u
 from astropy.coordinates import AltAz, EarthLocation, SkyCoord, get_sun
 from astropy.time import Time
 from scipy.optimize import minimize_scalar
+from scipy.special import erfcx
 
 REFERENCE_KM = 1737.4
 LUNAR_FRAME = "MOON_ME_DE440_ME421"
 # Conventional range for comparing projected heights in angular units.
 PROFILE_REFERENCE_DISTANCE_KM = 384_400.0
-RAY_MODEL = "solar-midpoint-standard-air-v1"
+RAY_MODEL = "moving-moon-solar-midpoint-air-v2"
 ATMOSPHERE_RADIUS_M = 6_371_000.0
 SCALE_HEIGHT_M = 8400.0
 SEA_LEVEL_COLUMN_M = 2.3
 SEA_LEVEL_HPA = 1013.25
-_HEIGHT_NODES, _HEIGHT_WEIGHTS = np.polynomial.laguerre.laggauss(12)
 _J2000 = Time("J2000", scale="tdb")
 
 
@@ -72,20 +72,21 @@ def atmospheric_offset(site, times, station, ray, pressure_scale=1.0):
     raised = EarthLocation.from_geodetic(site.lon, site.lat, site.height + 1 * u.km)
     up = unit((raised.get_gcrs_posvel(times)[0] - station).xyz.to_value(u.km).T)
     mu = np.clip(np.sum(up * ray, axis=-1), -1, 1)
-    radius, scale = ATMOSPHERE_RADIUS_M, SCALE_HEIGHT_M
-    height = scale * _HEIGHT_NODES
-    vertical = radius * np.maximum(mu, 0)[..., None]
-    cross = height * (2 * radius + height)
-    root = np.sqrt(vertical**2 + cross)
-    length = cross / (root + vertical)
     column = (
         SEA_LEVEL_COLUMN_M
         * pressure_scale
         * standard_pressure(site.height.to_value(u.m))
         / SEA_LEVEL_HPA
     )
-    factor = column / scale * radius * ((length / root) @ _HEIGHT_WEIGHTS)
-    return (np.where(mu > 0, factor, 0) / 1000)[..., None] * (up - mu[..., None] * ray)
+    # Keep the tangent limit continuous for searches straddling the horizon.
+    # Expand only the quadratic height term (docs/graze_geometry.md).
+    epsilon = SCALE_HEIGHT_M / ATMOSPHERE_RADIUS_M
+    q = np.maximum(mu, 0) / np.sqrt(2 * epsilon)
+    leading = 1 - np.sqrt(np.pi) * q * erfcx(q)
+    square = q * q
+    correction = (0.5 - square + (2 * square**2 + 2 * square - 0.5) * leading) / 4
+    factor = column * (leading / epsilon + correction)
+    return (factor / 1000)[..., None] * (up - mu[..., None] * ray)
 
 
 def propagated_star(catalogue, epoch):
@@ -138,7 +139,8 @@ class RayTrack(NamedTuple):
     """One row per reception time, in SPICE's J2000 frame and units.
 
     projected is the Moon-centred impact vector (km), starward the unit
-    direction of the ray, and lunar_epochs the retarded TDB seconds from J2000.
+    direction relative to the translating Moon, and lunar_epochs the retarded
+    TDB seconds from J2000.
     """
 
     projected: np.ndarray
@@ -151,8 +153,15 @@ class RayTrack(NamedTuple):
         return 1000 * np.linalg.norm(self.projected, axis=1)
 
 
-def shadow_track(site, times, star_position, pressure_scale=1.0) -> RayTrack:
-    """Return station's projected offset from the Moon, stellar ray, lunar epoch.
+def moving_ray(anchor, direction, velocity, emission):
+    """Project the line through the photon at centre passage, in km and km/s."""
+    relative = unit(direction + velocity / spice.clight())
+    projected = anchor - np.sum(anchor * relative, axis=-1, keepdims=True) * relative
+    return RayTrack(projected, relative, emission)
+
+
+def _chord(site, times, star_position, pressure_scale):
+    """Return the terrain track and the physical chord used for sky diagnostics.
 
     Uses centre-retarded lunar position and a solar-deflected stellar chord.
     GCRS station offsets are added to BCRS Earth positions at planning accuracy.
@@ -163,11 +172,12 @@ def shadow_track(site, times, star_position, pressure_scale=1.0) -> RayTrack:
     observer = earth + station.xyz.to_value(u.km).T
     direction = stellar_ray(star_position, observer)
     emission = seconds.copy()
-    for _ in range(3):
+    for _ in range(2):
         moon, _ = spice.spkpos("MOON", emission, "J2000", "NONE", "SSB")
         distance = np.linalg.norm(observer - moon, axis=1)
         emission = seconds - distance / spice.clight()
-    separation = observer - moon
+    state, _ = spice.spkezr("MOON", emission, "J2000", "NONE", "SSB")
+    separation = observer - state[:, :3]
     along = np.sum(separation * direction, axis=1)
     if np.any(along >= 0):
         raise ValueError("Choose a star and epoch on the Moon-facing side of the sky.")
@@ -180,16 +190,16 @@ def shadow_track(site, times, star_position, pressure_scale=1.0) -> RayTrack:
             direction, unit(from_sun), np.linalg.norm(from_sun, axis=1) / u.au.to(u.km)
         )
     )
-    along = np.sum(separation * direction, axis=1)
-    projected = separation - along[:, None] * direction
-    return RayTrack(
-        projected
-        + atmospheric_offset(
-            site, times, station, direction, pressure_scale=pressure_scale
-        ),
-        direction,
-        emission,
-    )
+    air = atmospheric_offset(site, times, station, direction, pressure_scale)
+    # Backtracking by another kilometre rewinds the Moon by 1/c seconds.
+    anchor = separation + distance[:, None] * direction + air
+    track = moving_ray(anchor, direction, state[:, 3:], emission)
+    return track, separation, direction, air
+
+
+def shadow_track(site, times, star_position, pressure_scale=1.0) -> RayTrack:
+    """Moon-relative ray for projecting terrain at the centre passage epoch."""
+    return _chord(site, times, star_position, pressure_scale)[0]
 
 
 def closest_approach(site, epoch, star, pressure_scale=1.0):
@@ -223,7 +233,7 @@ def visible_pointing(site, instant, star):
     pointing = target_pointing(site, instant, star)
     if np.any(pointing.alt.deg <= 0):
         raise ValueError(
-            "The star is below the horizon at a requested site at closest approach."
+            "The star is below the horizon at a requested site. Check the site and UTC window."
         )
     return pointing
 
@@ -296,10 +306,12 @@ def cusp_angle(observer, sun, radial):
 def observing_circumstances(site, instant, star, catalogue, pressure_scale=1.0):
     """Pointing and smooth-limb illumination at closest approach."""
     pointing = visible_pointing(site, instant, star)
-    projected, ray, et = shadow_track(
-        site, instant.reshape(1), star, pressure_scale=pressure_scale
+    track, separation, ray, offsets = _chord(
+        site, instant.reshape(1), star, pressure_scale
     )
-    normal = unit(projected[0])
+    et = track.lunar_epochs
+    observer, air = separation[0], offsets[0]
+    normal = unit(observer - (observer @ ray[0]) * ray[0] + air)
     rotation = spice.pxform("J2000", LUNAR_FRAME, et[0])
     radial = rotation @ normal
     sun, _ = spice.spkpos("SUN", et[0], "J2000", "LT", "MOON")
@@ -307,12 +319,6 @@ def observing_circumstances(site, instant, star, catalogue, pressure_scale=1.0):
     illumination = normal @ unit(sun - REFERENCE_KM * normal)
     reception = ephemeris_time(instant)
     distance = spice.clight() * (reception - et[0])
-    station, _ = site.get_gcrs_posvel(instant.reshape(1))
-    air = atmospheric_offset(
-        site, instant.reshape(1), station, ray, pressure_scale=pressure_scale
-    )[0]
-    vacuum = projected[0] - air
-    observer = vacuum - ray[0] * np.sqrt(distance**2 - vacuum @ vacuum)
     moon, _ = spice.spkpos("MOON", et[0], "J2000", "NONE", "SSB")
     moon_now, _ = spice.spkpos("MOON", reception, "J2000", "NONE", "SSB")
     rotation_now = spice.pxform("J2000", LUNAR_FRAME, reception)
@@ -329,7 +335,7 @@ def observing_circumstances(site, instant, star, catalogue, pressure_scale=1.0):
     axes = np.array([normal, np.cross(s, normal)])
     enu = local_enu(site)
     shifts = aperture_steps(
-        site, instant.reshape(1), star, pressure_scale, projected[0], enu
+        site, instant.reshape(1), star, pressure_scale, track.projected[0], enu
     )
     directions = np.array([catalogue_ray, barycentric, geometric, s])
     intercepts = (-1000 * (observer @ s)) * (directions @ axes.T)

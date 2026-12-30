@@ -124,7 +124,7 @@ The output CSV answers two different questions.
 
 Use the SVG to locate such discrepancies along the limb. When one station scans all the relevant lunar angles monotonically, the plot uses that station’s clock to align profiles at equal angle. Otherwise it uses each station’s own times. Read actual observation UTCs from the CSV in either case.
 
-In the example, the disappearance came about 0.070 s early. Repeat with `--gate 0.050` and that row loses its match. The calculated UTC and O−C are now blank, but the predicted ray still cleared the skyline by about 2.9 m when the observer reported the disappearance. The gate changes the association, leaving the geometric discrepancy available for investigation.
+In the example, the disappearance came about 0.062 s early. Repeat with `--gate 0.050` and that row loses its match. The calculated UTC and O−C are now blank, but the predicted ray still cleared the skyline by about 2.5 m when the observer reported the disappearance. The gate changes the association, leaving the geometric discrepancy available for investigation.
 
 ## File placement and cleanup
 

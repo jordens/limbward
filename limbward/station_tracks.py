@@ -74,7 +74,7 @@ def synoptic_skyline(campaign):
     """Selected skyline in lunar axis degrees and kilometres above the reference sphere."""
     time, angle = np.asarray(campaign["axis_angle_track"]).T
     relief = np.asarray(campaign["relief"]) / 1000
-    sample_time = np.linspace(time[0], time[-1], relief.size)
+    sample_time = np.asarray(campaign["profile"])[:, 0]
     sphere = np.asarray(campaign["sphere_height_km"])
     edge = relief - np.interp(sample_time, time, sphere)
     return np.interp(sample_time, time, angle), edge
