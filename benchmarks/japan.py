@@ -32,15 +32,11 @@ from limbward.station_prediction import ContactScan
 from limbward.terrain import PolarLola, load_terrain
 
 STARS = json.loads(Path(__file__).with_name("array-stars.json").read_text())
-RECENT = {
-    "77604": ("2023 13", "2023 811", "S 77604 ", "2023-08-11"),
-    "13749": ("2024  8", "20241025", "X 13749 ", "2024-10-25"),
-}
+RECENT = {"77604": "2023 13", "13749": "2024  8"}
 
 
-def archive_rows(archive, target):
-    """Read a single campaign from the pinned recent archive (VI/132C layout)."""
-    graze, date, star, iso_date = RECENT[target]
+def archive_rows(archive):
+    """Read numbered grazes from the pinned recent archive (VI/132C layout)."""
     if (
         digest(archive)
         != "e5a56c91fae2cc3fb0583c7cf632fca516aa19dd026c137653c122bf8dd474eb"
@@ -51,20 +47,21 @@ def archive_rows(archive, target):
             source.read("Archive Observations recent.dat").decode("latin1").splitlines()
         )
     for recno, line in enumerate(lines, 1):
-        if line[74:81] != graze:
+        if not line[74:81].strip():
             continue
-        if line[:8] != date or line[18:26] != star:
-            raise ValueError("Unexpected date or stellar component in the archive")
         # The archive stores UTC and signed, sexagesimal WGS84 coordinates.
+        iso_date = f"{line[:4]}-{int(line[4:6]):02}-{int(line[6:8]):02}"
         yield {
             "recno": recno,
-            "CatNum": target,
+            "Graze": line[74:81],
+            "Star": line[18:26],
+            "CatNum": line[19:25].strip(),
             "Name": line[188:211].strip(),
             "Obs": f"{iso_date}T{int(line[8:10]):02}:{int(line[10:12]):02}:{float(line[12:17]):06.3f}",
             "Phen": line[26].strip(),
             "Meth1": line[34],
             "Time": line[36],
-            "Accur": line[37:42],
+            "Accur": line[37:42].strip(),
             "Cert": line[42],
             "Double": line[46].strip(),
             "DupErr": line[72].strip(),
@@ -85,7 +82,7 @@ def instruments(target, geoid, archive):
     sites = defaultdict(list)
     with Path(__file__).with_name("japan-grazes.csv").open() as stream:
         for row in (
-            archive_rows(archive, target)
+            (r for r in archive_rows(archive) if r["Graze"] == RECENT[target])
             if target in RECENT
             else csv.DictReader(stream)
         ):
