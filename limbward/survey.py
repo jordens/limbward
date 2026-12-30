@@ -15,13 +15,12 @@ from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 
 from .fetch import default_data_directory, digest, fetch
-from .geometry import REFERENCE_KM, ephemeris_time, unit
+from .geometry import REFERENCE_KM, WGS84_EQUATOR, WGS84_POLE, ephemeris_time, unit
 from .identity import build_label
 from .templating import render_page
 from .zodiac import XZ_SHA256, XZ_URL, read_stars
 
-A = 6378.137
-B = A * (1 - 1 / 298.257223563)
+A, B = WGS84_EQUATOR / 1000, WGS84_POLE / 1000  # SPICE distances are in km.
 MAS = u.mas.to(u.rad)
 
 

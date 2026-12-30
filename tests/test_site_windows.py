@@ -416,7 +416,7 @@ class StationWindows(unittest.TestCase):
         times = epoch + np.array([-1, 0, 1]) * u.s
         catalogue = dict(
             event["star"],
-            astrometry_errors=[0, 0, 0.1, 0.2, 0],
+            astrometry_errors=[0.3, 0.3, 0.1, 0.2, 0.2],
             astrometry_correlations=[0, 0, 0, 0, 0, 0, 0, -0.8, 0, 0],
         )
         star = propagated_star(catalogue, epoch)
@@ -431,7 +431,14 @@ class StationWindows(unittest.TestCase):
             tangent = np.cross(ray[1], radial)
             velocity = 500 * (p[2] - p[0])
             trials = []
-            for key, sigma in [("parallax_mas", 0.1), ("pm_ra_cosdec_mas_yr", 0.2)]:
+            perturbations = [
+                ("ra_deg", 0.3 / (3.6e6 * np.cos(np.radians(catalogue["dec_deg"])))),
+                ("dec_deg", 0.3 / 3.6e6),
+                ("parallax_mas", 0.1),
+                ("pm_ra_cosdec_mas_yr", 0.2),
+                ("pm_dec_mas_yr", 0.2),
+            ]
+            for key, sigma in perturbations:
                 positions = []
                 for sign in (-1, 1):
                     trial = dict(catalogue, **{key: catalogue[key] + sign * sigma})
@@ -443,9 +450,13 @@ class StationWindows(unittest.TestCase):
                 shift = delta @ tangent / (velocity @ tangent)
                 trials.append([shift, delta @ radial - shift * (velocity @ radial)])
         jacobian = np.asarray(trials).T
-        expected = jacobian @ [[1, -0.8], [-0.8, 1]] @ jacobian.T
+        correlation = np.eye(5)
+        correlation[2, 3] = correlation[3, 2] = -0.8
+        expected = jacobian @ correlation @ jacobian.T
         modes = np.stack((projected.delay[1], projected.height[1]))
         np.testing.assert_allclose(modes @ modes.T, expected, rtol=0.001)
+        responses = modes @ np.linalg.inv(errors.basis) * catalogue["astrometry_errors"]
+        np.testing.assert_allclose(responses, jacobian, rtol=0.001, atol=1e-7)
 
     def test_selecting_distant_station_preserves_contacts(self):
         event = json.loads(Path("events/berlin.json").read_text())

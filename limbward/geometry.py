@@ -12,6 +12,8 @@ from astropy.time import Time
 from scipy.optimize import minimize_scalar
 from scipy.special import erfcx
 
+WGS84_EQUATOR, WGS84_FLATTENING = erfa.eform(erfa.WGS84)
+WGS84_POLE = WGS84_EQUATOR * (1 - WGS84_FLATTENING)
 REFERENCE_KM = 1737.4
 LUNAR_FRAME = "MOON_ME_DE440_ME421"
 # Conventional range for comparing projected heights in angular units.
@@ -64,7 +66,7 @@ def pressure_ratio(event):
 
 
 def station_frame(site, times):
-    """Rotate the aperture and a point along its geodetic normal together."""
+    """GCRS station (km) and geodetic unit normal, one XYZ row per sample."""
     raised = EarthLocation.from_geodetic(site.lon, site.lat, site.height + 1 * u.km)
     pair = np.stack((site, raised)).reshape(2, -1)
     station, above = pair.get_gcrs_posvel(times)[0]
@@ -74,6 +76,7 @@ def station_frame(site, times):
 def atmospheric_offset(site, up, ray, pressure_scale=1.0):
     """Transverse displacement in km of the incoming asymptote at the aperture.
 
+    Supply geodetic up and starward unit vectors in the same frame, XYZ last.
     First-order bending in a spherical exponential atmosphere. Integrate the
     curvature times distance along the vacuum path using height / scale height.
     """
@@ -95,17 +98,22 @@ def atmospheric_offset(site, up, ray, pressure_scale=1.0):
     return (factor / 1000)[..., None] * (up - mu[..., None] * ray)
 
 
+def sky_basis(ra, dec):
+    """ICRF direction, east and north for right ascension and declination in radians."""
+    direction = erfa.s2c(ra, dec)
+    east = np.array([-np.sin(ra), np.cos(ra), 0])
+    return direction, east, np.cross(direction, east)
+
+
 def propagated_star(catalogue, epoch):
     """Finite barycentric XYZ (km), or RA/Dec (rad) for angular-only astrometry."""
     if not catalogue.get("parallax_mas"):
         # A direction-only solution has angular motion and no annual parallax.
         ra, dec = np.radians([catalogue["ra_deg"], catalogue["dec_deg"]])
         years = epoch.tcb.jyear - catalogue["epoch_year"]
-        direction = erfa.s2c(ra, dec)
-        east = np.array([-np.sin(ra), np.cos(ra), 0])
+        direction, east, north = sky_basis(ra, dec)
         motion = (
-            east * catalogue["pm_ra_cosdec_mas_yr"]
-            + np.cross(direction, east) * catalogue["pm_dec_mas_yr"]
+            east * catalogue["pm_ra_cosdec_mas_yr"] + north * catalogue["pm_dec_mas_yr"]
         )
         return np.array(erfa.c2s(direction + motion * years * u.mas.to(u.rad)))
     star = SkyCoord(

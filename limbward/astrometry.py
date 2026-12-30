@@ -7,7 +7,7 @@ import spiceypy as spice
 from astropy import units as u
 
 from .clearance import Clearance
-from .geometry import ephemeris_time, shadow_track, unit
+from .geometry import ephemeris_time, shadow_track, sky_basis, unit
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,31 @@ class StellarModes:
         return result
 
 
+def covariance_basis(errors, correlations):
+    """Five correlated astrometric modes in the input units, upper triangle in row order."""
+    errors = np.asarray(errors, dtype=float)
+    correlations = np.asarray(correlations, dtype=float)
+    if (
+        errors.shape != (5,)
+        or correlations.shape != (10,)
+        or not (
+            np.isfinite(errors).all()
+            and (errors >= 0).all()
+            and np.isfinite(correlations).all()
+            and (np.abs(correlations) <= 1).all()
+        )
+    ):
+        raise ValueError("supply five finite catalogue errors and ten correlations")
+    corr = np.eye(5)
+    iu = np.triu_indices(5, 1)
+    corr[iu] = corr[iu[::-1]] = correlations
+    values, vectors = np.linalg.eigh(corr)
+    if values.min() < -1e-10:
+        raise ValueError("catalogue correlation matrix must be positive semidefinite")
+    # Symmetric square root keeps the mode basis fixed even for repeated eigenvalues.
+    return errors[:, None] * ((vectors * np.sqrt(values.clip(0))) @ vectors.T)
+
+
 @dataclass(frozen=True)
 class CatalogueErrors:
     """One five-mode basis shared by all apertures at the propagation epoch."""
@@ -59,37 +84,21 @@ class CatalogueErrors:
             and "astrometry_correlations" not in catalogue
         ):
             return None
-        errors = np.asarray(catalogue.get("astrometry_errors", ()), dtype=float)
-        correlations = np.asarray(
-            catalogue.get("astrometry_correlations", ()), dtype=float
+        basis = covariance_basis(
+            catalogue.get("astrometry_errors", ()),
+            catalogue.get("astrometry_correlations", ()),
         )
-        if (
-            errors.shape != (5,)
-            or correlations.shape != (10,)
-            or not (
-                np.isfinite(errors).all()
-                and (errors >= 0).all()
-                and np.isfinite(correlations).all()
-            )
-        ):
-            raise ValueError("supply five finite catalogue errors and ten correlations")
-        corr = np.eye(5)
-        iu = np.triu_indices(5, 1)
-        corr[iu] = corr[iu[::-1]] = correlations
-        values, vectors = np.linalg.eigh(corr)
-        if values.min() < -1e-10:
-            raise ValueError(
-                "catalogue correlation matrix must be positive semidefinite"
-            )
-        # Symmetric square root keeps the mode basis fixed even for repeated eigenvalues.
-        basis = errors[:, None] * ((vectors * np.sqrt(values.clip(0))) @ vectors.T)
-        ra, dec = np.radians([catalogue["ra_deg"], catalogue["dec_deg"]])
-        east = np.array([-np.sin(ra), np.cos(ra), 0])
-        north = np.array(
-            [-np.cos(ra) * np.sin(dec), -np.sin(ra) * np.sin(dec), np.cos(dec)]
+        _, east, north = sky_basis(
+            *np.radians([catalogue["ra_deg"], catalogue["dec_deg"]])
         )
-        years = epoch.tcb.jyear - catalogue["epoch_year"]
-        return cls(basis, east, north, years)
+        return cls(basis, east, north, epoch.tcb.jyear - catalogue["epoch_year"])
+
+    def angular_modes(self, axis, observer):
+        """Signed angular response (rad) along each axis for barycentric observers in au."""
+        a, b = axis @ self.east, axis @ self.north
+        parallax = -(a * (observer @ self.east) + b * (observer @ self.north))
+        jacobian = np.stack((a, b, parallax, self.years * a, self.years * b), axis=-1)
+        return (jacobian @ self.basis) * u.mas.to(u.rad)
 
     def project(
         self, site, centre, star, half_window, pressure_scale=1.0
@@ -114,16 +123,14 @@ class CatalogueErrors:
         earth, _ = spice.spkpos("EARTH", reception, "J2000", "NONE", "SSB")
         observer = earth + site.get_gcrs_posvel(times)[0].xyz.to_value(u.km).T
         moon, _ = spice.spkpos("MOON", et, "J2000", "NONE", "SSB")
-        lever = np.sum((moon - observer) * ray, axis=1) * 1000 * u.mas.to(u.rad)
-
-        def displacement(axis):
-            a = axis @ self.east
-            b = axis @ self.north
-            parallax = -np.sum(observer * axis, axis=1) / u.au.to(u.km)
-            jacobian = np.column_stack((a, b, parallax, self.years * a, self.years * b))
-            return lever[:, None] * (jacobian @ self.basis)
-
-        time_modes = displacement(tangent) / tangential_speed[:, None]
+        lever = np.sum((moon - observer) * ray, axis=1)[:, None] * 1000
+        observer /= u.au.to(u.km)
+        time_modes = (
+            lever * self.angular_modes(tangent, observer) / tangential_speed[:, None]
+        )
         radial_speed = np.sum(velocity * radial, axis=1)
-        height_modes = displacement(radial) - radial_speed[:, None] * time_modes
+        height_modes = (
+            lever * self.angular_modes(radial, observer)
+            - radial_speed[:, None] * time_modes
+        )
         return StellarModes(grid, time_modes, height_modes)
