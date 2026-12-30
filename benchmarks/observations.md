@@ -1,112 +1,97 @@
 # Reproducing the graze benchmarks
 
+A recording gives a clock time for each disappearance (D) or reappearance (R). A prediction gives a second sequence at the same telescope. The two sequences can differ in length, so pairing contacts by row number can turn one missed flash into a string of spurious timing errors. The [benchmark results](README.md) combine comparisons that require a match with two that use the recording directly.
+
 ## Replay a fixed-site comparison
 
-[Reduce a recording](../docs/data-acquisition.md#compare-a-recording) to compare your own observations. For each observer, Limbward admits only ordered same-kind pairs within `--gate` seconds, maximizes the pair count, then minimizes their total absolute time difference. [Needleman & Wunsch (1970), dynamic programming for sequence alignment](https://www.sciencedirect.com/science/article/pii/0022283670900574)
-
-[Prepare the Paint Rock report](../docs/data-acquisition.md#prepare-a-calculation), then run the [two-instrument test](../tests/test_observed_contacts.py) and plot limb heights at recorded UTCs. [Benchmark results](README.md)
+[Prepare the Paint Rock report](../docs/data-acquisition.md#prepare-a-calculation) in a checkout environment. Run the [two-instrument test](../tests/test_observed_contacts.py) and plot the lunar outline at the recorded times.
 
 ```sh
 python tests/test_observed_contacts.py PaintRock
 python -m limbward.planner build/paint-rock.json build/paint-rock.svg --comparison
 ```
 
-An observation record may give `time_accuracy_s` as a symmetric tolerance on its recorded UTCs. The residual bars span the sampled ray-minus-skyline values inside each tolerance interval. When a single station covers every plotted limb angle, its ray and clock provide the common axes. Otherwise each skyline is shown relative to its own station ray at reception UTC.
+At each recorded UTC, **clearance** is the radial distance of the stellar ray from the Moon’s centre minus the distance of the skyline in that direction. A positive value puts the ray outside the predicted outline. A contact would have zero clearance in a perfect geometric fit. Even an unmatched contact therefore tells us something about the model.
+
+The comparison plot can place both observations on one station’s scan when that scan covers every plotted lunar angle. A point then appears at the reference station’s time for reaching that angle. Its clearance still comes from its own telescope at the recorded UTC. Without full coverage the plot uses each station’s own ray and clock. If the record gives a symmetric UTC tolerance (`time_accuracy_s`), the bars span the clearances sampled within that tolerance.
+
+A **timing residual** is observed UTC minus calculated UTC for an identified pair. When you [reduce a recording](../docs/data-acquisition.md#compare-a-recording), Limbward matches D to D and R to R in time order at each station. Among alignments within `--gate` seconds per pair, it maximizes the pair count, then minimizes the sum of absolute timing residuals. The mean absolute error covers only those pairs. [Needleman & Wunsch (1970), dynamic programming for sequence alignment](https://www.sciencedirect.com/science/article/pii/0022283670900574)
 
 ## Japanese arrays
 
-Herald & Gault’s Lunar Occultation Archive contains reported timings and a catalogue reduction using lunar altimetry. The replay starts from the reported UTCs and station coordinates. The extract preserves recording boundaries, blinks and quality flags. The replay scores disappearances and reappearances measured by GPS-timed video frame analysis. Eligible rows have `Meth1=G`, `Time=G`, certainty 1, blank duplicate/error and validity fields, and a positive reported timing accuracy of at most 50 ms. Use each instrument’s WGS84 position and convert its published mean-sea-level height with EGM96. [Archive VI/132C](https://cdsarc.cds.unistra.fr/viz-bin/cat/VI/132C) · [Extract](japan-grazes.csv) · [Catalogue field definitions](https://vizier.cfa.harvard.edu/ftp/cats/VI/132C/ReadMe) · [2014 observations](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatID=R&CatNum=1072&Graze=G) · [2018 observations](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatID=R&CatNum=2223&Graze=G)
+For the 2014 and 2018 arrays we start from the reported observations in Herald & Gault’s Lunar Occultation Archive. The archive also includes a reduction using lunar altimetry. Using the original UTCs and station coordinates lets us test our own prediction independently of that reduction. [Archive VI/132C](https://cdsarc.cds.unistra.fr/viz-bin/cat/VI/132C) · [Extract](japan-grazes.csv) · [Catalogue field definitions](https://vizier.cfa.harvard.edu/ftp/cats/VI/132C/ReadMe)
 
-At each instrument, extend the timed contact span by one second at each end, clipped to known recording limits. Exclude component-labelled edges from single-ray association. Within each uninterrupted sequence, maximize the number of ordered same-kind pairs within one second, breaking ties by total absolute timing residual. A recovered flash requires adjacent eligible R and D rows in the original recording and consecutive corresponding predicted contacts. A separate diagnostic needs no pairing. It measures signed clearance at every quality-qualified UTC, including component-labelled contacts. Positive clearance places the ray outside the model skyline. [Replay implementation](japan.py)
+### Which parts of a recording can be scored?
 
-Run each terrain grid for target `1072` (north) or `2223` (south). Supply `--geoid PATH` for a non-default EGM96 GTX. The output prints the raster and geoid hashes.
+At each telescope we extend the first-to-last D/R span by one second at both ends, clipped to known recording boundaries. This defines the prediction window. Only part of that window has a known observed state.
 
-With global and 60 m terrain respectively, the replay matched 28 and 130 of 136 unlabelled eligible contacts in 2014, and 38 and 109 of 118 in 2018. Use `--compare-interpolation` to compare nearest-cell and bilinear heights on the same depth samples.
+We select GPS-timed video frame measurements with reported accuracy greater than zero and at most 50 ms. In archive fields this requires `Meth1=G`, `Time=G`, `Cert=1` and blank `DupErr` and `Valid`. We measure clearance at every qualifying D or R. Some rows identify a particular component of a multiple star, including 12 in 2014 and ten in 2018. These enter the clearance summary but cannot establish a match to a single model ray.
+
+Removing such rows and joining the remaining ones could invent a flash. Instead, every component label, rejected timing, blink, recording boundary or unknown phenomenon breaks the sequence. Within each uninterrupted run, only adjacent opposite contacts establish a known state. D followed by R bounds darkness and R followed by D bounds a flash.
+
+### What changes when the terrain changes?
+
+We use each instrument’s WGS84 position, converting mean-sea-level height to ellipsoidal height with EGM96. Stellar positions come from Gaia DR3, propagated from epoch J2016.0. The two runs for a given star change only the terrain. [2014 observations](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatID=R&CatNum=1072&Graze=G) · [2014 star](https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/355/gaiadr3&Source=3361342187261105152) · [2018 observations](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatID=R&CatNum=2223&Graze=G) · [2018 star](https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/355/gaiadr3&Source=6265374394490973184) · [Published 2014 terrain comparison, fig. 4](https://www.kwasan.kyoto-u.ac.jp/hosizora/astron/astron26/astron26.pdf#page=35)
+
+**State disagreement** is the sum of observed darkness predicted bright and observed brightness predicted dark. Both the scored duration and the disagreement sum over telescopes, so simultaneous recordings contribute separately. No pairing is needed. A second calculation shortens each interval at both ends by the respective reported timing accuracies and scores any interior that remains.
+
+**Flash recovery** requires the two observed ends of a flash to match consecutive predicted contacts under the ordered rule above with a 1 s gate. An unmatched observation is a missed contact under that rule. A surplus prediction has no eligible match, which can also happen in a gap in the recording. Only intervals of known state can establish how much time the model gets wrong.
+
+| Array | Known state | Disagreement, global → 60 m | Contacts paired, global → 60 m | Flashes recovered, global → 60 m |
+|---|---:|---:|---:|---:|
+| ZC 1072, 2014 north | 969.42 s | 192.10 → 14.29 s | 28 → 130 of 136 | 1 → 51 of 57 |
+| ZC 2223, 2018 south | 1,662.36 s | 122.64 → 5.92 s | 38 → 109 of 118 | 6 → 39 of 47 |
+
+Why keep both measures? For an isolated flash of width *w* shifted by *d*, the non-overlapping portions total twice the smaller of |*d*| and *w*, provided both flashes lie inside the window. Omitting the flash altogether costs just *w*. A prediction can thus score better on duration by missing a flash than by getting its time wrong.
+
+### Repeat the grid comparison
+
+Fetch the reference data and global raster. The first [replay](japan.py) obtains the fine terrain if needed. The second selects the global raster. Replace `1072` with `2223` for the southern array. Supply `--geoid PATH` if the EGM96 grid is outside `/usr/share/proj/egm96_15.gtx`. The output identifies the raster and geoid by hash.
 
 ```sh
-python benchmarks/japan.py 1072
-python benchmarks/japan.py 1072 --terrain ldem_16.lbl
+python -m limbward.fetch --data data
+python benchmarks/japan.py 1072 --data data --audit
+python benchmarks/japan.py 1072 --data data --audit --terrain ldem_16.lbl
 ```
 
-The catalogue solutions are Gaia DR3 point sources propagated from J2016.0. The archive identifies stellar components for 12 eligible contacts in 2014 and ten in 2018. Comparisons of missed events must account for which component the observer timed. [2014 star](https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/355/gaiadr3&Source=3361342187261105152) · [2018 star](https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/355/gaiadr3&Source=6265374394490973184) · [Published 2014 terrain comparison, fig. 4](https://www.kwasan.kyoto-u.ac.jp/hosizora/astron/astron26/astron26.pdf#page=35)
+The [association audit](sequence.py) tests how strongly the result depends on the matching rule. In the edit distance of Victor & Purpura, shifting a contact by a chosen time costs as much as deleting it and inserting another. At a break-even time of one second this alternative gives the same contact and flash counts as ordered matching on both grids for both campaigns. Raising the time from 0.5 to 2 s increases the 2014 global-grid flash count from 0 to 9 and the fine-grid count from 49 to 51. The exact counts depend on the rule, but the advantage of the fine terrain persists. [Victor & Purpura (1996), temporal edit distance](https://doi.org/10.1152/jn.1996.76.2.1310)
 
-## South Leigh
+## Two further tests of state and sequence
 
-**81 Tauri, 2017.** Use archived video UTCs (reported accuracy 0.040 s) and the observer’s GRAZPREP correspondences. The presentation lists the third measured contact out of order. Three forecast-only bright-limb rows lack sufficient visibility for scoring. For the bright/dark disagreement measure, sum the time the states differ from 19:16:00 UTC through the final timed disappearance at 19:18:19.569. The forecast position was about 7 m from the instrument. [Timings and correspondences](south-leigh-2017.csv) · [IOTA reduction](https://www.stargazer.me.uk/grazes/2017-02-05_GRAZE_81Tau%20SouthLeigh/Reduction-text.JPG) · [Forecast and comparison, slides 10 and 19](https://esop36.de/lections/ESOP36-Graze_Occultation_of_81Tau.pdf#page=19)
-
-The [archived light curves](https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=B/occ/moon&SAO=93978) cover only nine of the 13 timed contacts. Four fall between the two excerpts.
-
-**SAO 109952, 2020.** Use the ten contacts in the forecast screenshot and the eight archived video UTCs (reported accuracy 0.010 s). The forecast and telescope positions are 16 m apart. Replaying the fine grid at the forecast position gives the same eight contacts and changes the mean absolute residual from 0.056 s to 0.031 s. [Timings](south-leigh-2020.csv) · [Forecast screenshot](https://www.stargazer.me.uk/grazes/2020-02-27_GRAZE_S109952_SouthLeigh/780m%20South_GRAZPREP.JPG) · [Archived station and UTCs](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatNum=109952&Graze=G)
-
-## State and sequence comparison on three arrays
-
-Sum the time when predicted and recorded states differ across telescopes, without fitting offsets. Score only adjacent eligible D/R or R/D pairs in the original sequence. Component labels, blinks, rejected timings, unknown phenomena and recording boundaries break continuity.
-
-For an isolated flash of width *w* shifted by *d*, disagreement is twice the smaller of the absolute shift and *w* when both flashes lie inside the window. Missing the flash entirely costs only *w*. Count complete flashes separately.
-
-| Target | Scored time | Global grid disagreement | 60 m grid disagreement |
-|---|---:|---:|---:|
-| ZC 1072, 2014 north | 969.42 s | 192.10 s | 14.29 s |
-| ZC 2223, 2018 south | 1,662.36 s | 122.64 s | 5.92 s |
-| SAO 77604, 2023 north | 200.26 s | 17.86 s | 2.00 s |
-
-The timing audit compares reciprocal nearest neighbours with two ordered same-kind rules. Maximizing pairs within 1 s and minimizing Victor–Purpura edit cost give the same counts in all six replays when a 1 s move costs one deletion plus one insertion. Both exclude the successive faint and bright component reappearances in 2014 records 474658 and 474659.
-
-Changing the edit break-even scale from 0.5 to 2 s raises the 2014
-coarse-grid flash count from 0 to 9, compared with 49 to 51 on the fine
-grid. These are associations in the same prediction window used by the
-historical replay. Report the association rule with any timing result.
-[Source rows](japan-grazes.csv) · [Victor & Purpura (1996), temporal edit distance](https://doi.org/10.1152/jn.1996.76.2.1310)
+For these campaigns place the [official observations update](https://occultations.org/sw/occult/Latest_Observations.zip) in `data/Latest_Observations.zip`. The reader verifies the snapshot hash. Run the two commands above with the target number from each heading. Both campaigns report 0.04 s timing accuracy for the eligible contacts.
 
 ### SAO 77604, Shiga, 11 August 2023
 
-The Occult update contains 50 original archive rows for graze 2023/13.
-All three instruments report WGS84 positions, mean-sea-level heights
-(99, 92 and 90 m), GPS frame analysis and 0.04 s timing accuracy for the
-eligible contacts. The replay converts the heights with EGM96. It uses
-Gaia DR3 3443011677589259136 at J2016.0, the sole DR3 source within
-5 arcseconds of the XZ80Q position. The RUWE of 1.005 also agrees with
-Sôma's independently published identification. His diagram states a height
-adjustment and is a reduction. [Gaia source](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I/355/gaiadr3&Source=3443011677589259136)
-· [Sôma's reduction](https://mitsurusoma.higoyomi.com/files/sm230811al.png)
+The three telescopes in graze 2023/13 test whether good agreement in duration implies a correct sequence. We used Gaia DR3 3443011677589259136, the only DR3 source within 5 arcseconds of the XZ80Q position. Sôma independently identifies the same star. His diagram includes a height adjustment, so we compare directly to the recorded times. [Gaia source](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I/355/gaiadr3&Source=3443011677589259136) · [Sôma's reduction](https://mitsurusoma.higoyomi.com/files/sm230811al.png)
 
-Of the 2.00 s of disagreement, 1.995 s is observed dark time predicted
-bright. The ten unpaired bright intervals last 0.32–9.41 s. The fine-grid
-prediction is bright through essentially all of them, but often merges
-bright intervals across short observed disappearances. Removing the
-reported timing tolerance from both ends of each scored interval leaves
-1.47 s of missed dark time and zero extra dark time in 198.70 s. The model
-stays bright throughout three such dark interiors and adds no complete
-geometric flash wholly within a dark interior. This score depends on the stated tolerance. Halving the time step from at most 50 to 25 ms preserves
-all pair and flash counts and changes total disagreement by about 1 ms.
-Mean absolute O−C over the 27 paired contacts is 0.057 s.
+On the 60 m grid, 27 of 41 eligible contacts paired with a mean absolute error of 0.057 s. Only four of 14 flashes had both ends reproduced. Almost all the disagreement was **missed darkness** (1.995 s of 1.997 s). The calculation stayed bright through nearly all of the ten remaining flashes, merging them across brief recorded disappearances.
 
-Place the [official observations update](https://occultations.org/sw/occult/Latest_Observations.zip)
-in the data directory as `Latest_Observations.zip`. The reader verifies the
-snapshot hash. The archive data stay with their provider. Run from the checkout:
-
-```sh
-.venv/bin/python benchmarks/japan.py 77604 --data data --audit
-.venv/bin/python benchmarks/japan.py 77604 --data data --audit --terrain ldem_16.lbl
-```
-
-Use `--subdivisions 10` for the finer time-step check.
+Could timing tolerances explain the missing darkness? After trimming the endpoints, 1.47 s of missed darkness remained in 198.70 s. Three dark interiors stayed bright throughout in the model. Halving the maximum step from 50 to 25 ms with `--subdivisions 10` preserved all pair and flash counts and changed total disagreement by about 1 ms. Neither check removes the discrepancy.
 
 ### XZ 13749, Hannut, 25 October 2024
 
-We applied the same single-ray scorer to an additional two-station campaign
-in the pinned archive (2024/8). Both sites reported GPS frame timings with
-0.04 s accuracy. The Gaia DR3 source 684705168093860608 matches SAO 80604
-in position and proper motion. Run `benchmarks/japan.py 13749 --data data`
-with the checkout Python. On 60 m terrain, 34 of 36 contacts paired with a
-mean absolute residual of 0.082 s. The two telescopes contributed 30/30 and
-4/6 pairs. All 15 scored flashes were recovered, but the model produced 44
-contacts and missed 9.196 s of dark time on 221.630 telescope-seconds of known
-state. The global grid recovered 1 of 15 flashes and missed 48.944 s of dark
-time. Flash recovery alone would hide the surplus contacts and missed darkness.
+The converse occurs at the two stations of graze 2024/8. We used Gaia DR3 684705168093860608, which matches SAO 80604 in position and proper motion. With 60 m terrain the replay recovered all 15 flashes and paired 30 of 30 contacts at one telescope and four of six at the other. The paired mean absolute error was 0.082 s.
+
+Yet the prediction contained 44 contacts in the two windows. Across 221.630 s of known state it missed 9.196 s of darkness, of which 8.142 s survived trimming. Recovering every flash still left substantial errors in the duration of occultation.
+
+## South Leigh
+
+Here a published forecast supplies a second prediction. The historical comparison uses the [forecast correspondences](south-leigh-2017.csv) and [2020 timings](south-leigh-2020.csv) in place of a one-second gate. A gate would discard precisely the large forecast errors we want to measure.
+
+Prepare both terrain grids before running the offline check of the Limbward sequences at the reported stations.
+
+```sh
+python -m limbward.fetch --event benchmarks/south-leigh-2017.json
+python -m limbward.fetch --event benchmarks/south-leigh-2020.json
+python tests/test_observed_contacts.py SouthLeigh
+```
+
+**81 Tauri, 2017.** The observer identified the forecast contacts corresponding to the video times (reported accuracy 0.040 s). The third measured contact appears out of order in the presentation. Four of the 13 timed contacts fall between the two excerpts in the [archived light curves](https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=B/occ/moon&SAO=93978), so the excerpts alone cannot reconstruct the sequence. Three forecast-only bright-limb rows lack sufficient visibility for scoring. We sum state disagreement from 19:16:00 UTC through the final timed disappearance at 19:18:19.569. The forecast position was about 7 m from the telescope. [IOTA reduction](https://www.stargazer.me.uk/grazes/2017-02-05_GRAZE_81Tau%20SouthLeigh/Reduction-text.JPG) · [Forecast and comparison, slides 10 and 19](https://esop36.de/lections/ESOP36-Graze_Occultation_of_81Tau.pdf#page=19)
+
+**SAO 109952, 2020.** The screenshot shows ten forecast contacts and the archive gives eight video UTCs (reported accuracy 0.010 s). The forecast and telescope positions differ by 16 m. Replaying the fine grid at the forecast position preserves the eight contacts but changes their mean absolute timing error from 0.056 s to 0.031 s. Even this small site difference matters when comparing close predictions. [Forecast screenshot](https://www.stargazer.me.uk/grazes/2020-02-27_GRAZE_S109952_SouthLeigh/780m%20South_GRAZPREP.JPG) · [Archived station and UTCs](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VI/132C/lunarocc&CatNum=109952&Graze=G)
 
 ## Spica
 
-In the Paint Rock replay above, the ten Dunham1 video contacts have a mean absolute timing error of 0.047 s and a mean absolute radial residual of 7.5 m. The eight Dunham2 contacts give 0.141 s and 22.7 m. The radial residual compares the ray and skyline at the recorded UTC. Including the Moon’s translation across ridge depths shifted each contact by less than 0.023 s and preserved the sequence. [Station records](paint-rock-2024.json) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles4.zip)
+At Paint Rock the replay recovered both sequences, yet the timing errors differed between telescopes. With a 50 ms scan step, the ten Dunham1 video contacts gave a mean absolute timing error of 0.046 s and a mean absolute clearance of 7.5 m. The eight Dunham2 contacts gave 0.142 s and 22.7 m. A separate trial including lunar translation across ridge depths shifted each contact by less than 0.023 s and preserved the sequence. [Station records](paint-rock-2024.json) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles4.zip)
 
-Across the 73 sea-level entries in Occult’s southern path, Limbward’s closest approach was 0.07–1.26 s later. Solar cusp angles agreed within 0.032° across both published limits. Occult also places component Ab’s path about 100 m south and 0.2 s earlier than Aa’s. Limbward models one point source per project. [Event](spica-2024.json) · [Path rows](spica-occult-path.csv) · [Occult southern path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Northern path](https://occultations.org/publications/rasc/2024/20241127SpicaNlimit.txt) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles1.zip)
+A published limit tests a different quantity. Across 73 sea-level entries in Occult’s southern path, Limbward’s closest approach was 0.07–1.26 s later. Solar cusp angles agreed within 0.032° across both limits. Component identity matters here because Occult places component Ab’s path about 100 m south and 0.2 s earlier than Aa’s. Limbward models one point source per project. [Event](spica-2024.json) · [Path rows](spica-occult-path.csv) · [Occult southern path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Northern path](https://occultations.org/publications/rasc/2024/20241127SpicaNlimit.txt) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles1.zip)
