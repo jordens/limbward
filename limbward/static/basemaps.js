@@ -1,5 +1,5 @@
 /* global L */
-/* exported streetLayer, aerialLayer, nearestLongitude, trackIndex, referenceMarker */
+/* exported streetLayer, offerImagery, nearestLongitude, trackIndex, referenceMarker */
 
 // Keep points in the same Leaflet world copy when a track crosses the date line.
 function nearestLongitude(longitude, reference) {
@@ -59,15 +59,32 @@ const aerialCoverage = [
   },
 ];
 
-function aerialLayer(event, status) {
-  const site = event?.array_reference ?? event?.reference;
-  const source =
-    event?.scouting?.aerial ??
-    event?.aerial ??
-    (site &&
-      aerialCoverage.find((s) =>
-        L.latLngBounds(s.bounds).contains([site.latitude, site.longitude]),
-      ));
+function offerImagery(map, layers, streets, { event, status, onlyChoice }) {
+  const preferred = event?.scouting?.aerial ?? event?.aerial;
+  let active = null,
+    layer;
+  function refresh() {
+    const source = (preferred ? [preferred] : aerialCoverage).find(
+      (entry) => !entry.bounds || map.getBounds().intersects(entry.bounds),
+    );
+    if (source === active) return;
+    if (layer) {
+      if (map.hasLayer(layer)) {
+        layer.remove();
+        streets.addTo(map);
+        status.textContent = "";
+      }
+      layers.removeLayer(layer);
+    }
+    active = source;
+    layer = source && aerialLayer({ aerial: source }, status);
+    if (layer) layers.addBaseLayer(layer, "Aerial imagery");
+    if (onlyChoice) layers.getContainer().hidden = !layer;
+  }
+  map.on("moveend", refresh).whenReady(refresh);
+}
+
+function aerialLayer({ aerial: source }, status) {
   if (
     !source?.layer ||
     !source.attribution ||

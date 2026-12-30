@@ -43,6 +43,20 @@ test("Scout shows progress while the event track is pending", async ({
   await expect(page.locator("output.progress")).toBeEmpty();
 });
 
+test("leaving aerial coverage restores the street map", async ({ page }) => {
+  await page.goto("/berlin?scout");
+  const imagery = page.getByRole("radio", { name: "Aerial imagery" });
+  await page.evaluate(() => map.setView([52, 5], 13, { animate: false }));
+  await expect(imagery).toHaveCount(0);
+  await page.evaluate(() => map.setView([52.3, 13.2], 13, { animate: false }));
+  await imagery.check();
+  await page.evaluate(() => map.setView([52, 5], 13, { animate: false }));
+  await expect(imagery).toHaveCount(0);
+  await expect(
+    page.getByRole("radio", { name: "OpenStreetMap" }),
+  ).toBeChecked();
+});
+
 test("target and ISO UTC open Scout without coordinates", async ({ page }) => {
   await page.goto("/new");
   await page

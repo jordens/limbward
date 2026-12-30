@@ -1,4 +1,4 @@
-/* global L, streetLayer, aerialLayer, nearestLongitude, trackIndex, referenceMarker, trackProject, projectChanged, saveProject */
+/* global L, streetLayer, offerImagery, nearestLongitude, trackIndex, referenceMarker, trackProject, projectChanged, saveProject */
 
 const {
   event: campaign,
@@ -38,8 +38,7 @@ const layers = L.control
     { collapsed: matchMedia("(max-width: 48rem)").matches },
   )
   .addTo(map);
-const aerial = aerialLayer(campaign, mapStatus);
-if (aerial) layers.addBaseLayer(aerial, "Aerial imagery");
+offerImagery(map, layers, streets, { event: campaign, status: mapStatus });
 lights.on("tileerror", () => {
   mapStatus.textContent = "Night-light imagery is unavailable.";
 });

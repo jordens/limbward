@@ -1,4 +1,4 @@
-/* global L, streetLayer, aerialLayer */
+/* global L, streetLayer, offerImagery */
 /* exported addStationLayers, grazeBand */
 
 // Follow the two limits in opposite directions to close the band on the map and in KML.
@@ -110,9 +110,11 @@ function addStationLayers(map, { roads, landmarks, missing_landmarks, event }) {
       .addTo(map);
     if (roads || hasLandmarks)
       layers.addBaseLayer(offline, "Offline station area");
-    const aerial = aerialLayer(event, status);
-    if (aerial) layers.addBaseLayer(aerial, "Aerial imagery");
-    else if (!roads && !hasLandmarks) layers.remove();
+    offerImagery(map, layers, osm, {
+      event,
+      status,
+      onlyChoice: !roads && !hasLandmarks,
+    });
     map.on("baselayerchange", () => {
       status.textContent = "";
     });
