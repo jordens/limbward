@@ -319,6 +319,8 @@ The target is 0.10 m of **numerical displacement conditional on the adopted inpu
 | Skyline on the interpolated DEM | 0.03 m | One-sided search bound on covered cells. Where the ray lies within the search tolerance of a candidate skyline, a tighter search prevents millimetre changes in the attaining sample from imitating brief flashes. |
 | Clearance interpolation near a crossing | 0.05 m | Conditional on the rate bound and successful subdivision. Check unresolved time and the independent contact residuals. |
 
+To check the combined ray approximations, the [Spica test](../tests/test_published_path.py) traces photons at 73 sites along the published graze path. It integrates the atmospheric displacement, uses finite-distance solar deflection and evaluates the Moon’s position and orientation at each photon’s passage time. At the centre distance and 200 km on either side, the largest perpendicular distance from the solver’s line in lunar coordinates was 2.7 mm or less. This checks the 20 mm allowance on that path. Both calculations share the same physical inputs.
+
 The saved prediction records the allowances under `provenance.numerical_allowances`. A calculation can meet all three and still disagree with an observation. To decide what to improve, first convert each input error or omitted term to a displacement on the appropriate axis.
 
 | Physical input or approximation | Scale at the ray | Consequence |

@@ -11,10 +11,13 @@ from astropy import units as u
 from astropy.coordinates import EarthLocation
 from astropy.time import Time
 from astropy.utils import iers
+from scipy.integrate import quad_vec
 
+from limbward.clearance import RAY_ALLOWANCE
 from limbward.corridor import mean_limit
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.geometry import (
+    LUNAR_FRAME,
     atmospheric_offset,
     ground_point,
     location,
@@ -28,6 +31,55 @@ from limbward.shadow import axis_angle, depth_meridians
 from limbward.transect import transect_geometry
 
 DATA = default_data_directory()
+
+
+def transverse_errors(sites, times, star):
+    """Distance in metres from independently traced photons to the frozen body-frame line."""
+    track = shadow_track(sites, times, star)
+    et = (times.tdb - Time("J2000", scale="tdb")).to_value(u.s)
+
+    def position(body, epoch):
+        return spice.spkpos(body, epoch, "J2000", "NONE", "SSB")[0]
+
+    def rotate(epoch, points):
+        matrices = [spice.pxform("J2000", LUNAR_FRAME, t) for t in epoch]
+        return np.einsum("ijk,ik->ij", matrices, points)
+
+    station = sites.get_gcrs_posvel(times)[0]
+    observer = position("EARTH", et) + station.xyz.to_value(u.km).T
+    distance = np.linalg.norm(position("MOON", et) - observer, axis=1)
+    for _ in range(5):
+        moon = position("MOON", et - distance / spice.clight())
+        distance = np.linalg.norm(moon - observer, axis=1)
+
+    # Subtract the finite-source deflection on the short leg, as in the
+    # solar chord test. Integrate first-order bending along the vacuum path.
+    p = unit(star - observer)
+    sun = observer - position("SUN", et)
+    e = unit(sun)
+    au = np.linalg.norm(sun, axis=1) / u.au.to(u.km)
+    q = unit(sun + distance[:, None] * p)
+    ray = unit(p + (erfa.ldsun(p, e, au) - erfa.ld(1.0, p, q, e, au, 1e-6)))
+    raised = EarthLocation.from_geodetic(sites.lon, sites.lat, sites.height + 1 * u.km)
+    up = unit((raised.get_gcrs_posvel(times)[0] - station).xyz.to_value(u.km).T)
+    mu = (ray * up).sum(axis=1)
+    radius = 6371000 / 8400
+
+    def moment(s):
+        r = np.sqrt(radius**2 + 2 * radius * s * mu + s**2)
+        return s * np.exp(radius - r) * radius / r
+
+    column = 0.0023 * np.exp(-sites.height.to_value(u.m) / 8400)
+    air = (column * quad_vec(moment, 0, np.inf)[0])[:, None] * (up - mu[:, None] * ray)
+    origin = rotate(track.lunar_epochs, track.projected)
+    axis = rotate(track.lunar_epochs, track.starward)
+    for depth in (-200, 0, 200):
+        length = distance + depth
+        passage = et - length / spice.clight()
+        point = observer - position("MOON", passage) + length[:, None] * ray + air
+        yield 1000 * np.linalg.norm(
+            np.cross(rotate(passage, point) - origin, axis), axis=1
+        )
 
 
 @unittest.skipUnless(
@@ -178,6 +230,8 @@ class SpicaPath(unittest.TestCase):
                 projected, _, _ = shadow_track(sites, times + seconds * u.s, star)
                 radii.append(np.linalg.norm(projected, axis=1))
             pointing = target_pointing(sites, times, star)
+            for errors in transverse_errors(sites, times, star):
+                self.assertLess(errors.max(), RAY_ALLOWANCE)
         before, centre, after = radii
         minimum_seconds = 2.5 * (before - after) / (before - 2 * centre + after)
         # Whole-second UT, whole-degree centre pointing and a refracted sea-level limit.
