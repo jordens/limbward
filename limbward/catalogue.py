@@ -7,9 +7,8 @@ from itertools import combinations
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from .fetch import fetch
 from .progress import report
-from .zodiac import XZ_SHA256, XZ_URL, read_stars
+from .zodiac import XZ_SHA256, catalogue_path, read_stars
 
 ESA_TAP = "https://gea.esac.esa.int/tap-server/tap/sync"
 
@@ -59,9 +58,9 @@ def lookup_star(identifier, directory):
         return gaia_star(identifier)
     prefix = match[2].upper().replace("XZ80Q", "XZ")
     designation = f"{prefix} {int(match[3])}"
-    fetch(directory, files={XZ_URL: XZ_SHA256})
+    path = catalogue_path(directory)
     report(f"Looking up {designation} in the XZ80Q catalogue")
-    stars = read_stars(directory / "xz80q.dat", float("inf"), designation)
+    stars = read_stars(path, float("inf"), designation)
     if len(stars) != 1:
         choices = ", ".join(
             " ".join(filter(None, (s["identifiers"][-1], s["component"])))

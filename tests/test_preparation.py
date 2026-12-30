@@ -11,7 +11,7 @@ import rasterio
 from rasterio.coords import BoundingBox
 from rasterio.transform import from_origin
 
-from limbward.fetch import LOLA, LOLA_MIRROR, fetch
+from limbward.fetch import LOLA, LOLA_MIRROR, XZ_URL, fetch
 from limbward.polar_cache import (
     cached_crops,
     polar_crop,
@@ -20,9 +20,28 @@ from limbward.polar_cache import (
 )
 from limbward.preparation import depth_window, resolve_terrain, scan_terrain
 from limbward.terrain import PolarLola, terrain_checksums
+from limbward.zodiac import catalogue_path
 
 
 class ReferenceDownload(unittest.TestCase):
+    def test_catalogue_redirect_loop_then_offline_reuse(self):
+        catalogue = b"reference"
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("limbward.zodiac.XZ_SHA256", sha256(catalogue).hexdigest()),
+            patch(
+                "limbward.fetch.urlopen",
+                side_effect=[
+                    HTTPError(XZ_URL, 301, "loop", {}, None),
+                    BytesIO(catalogue),
+                ],
+            ) as get,
+        ):
+            directory = Path(tmp)
+            catalogue_path(directory)
+            self.assertNotEqual(get.call_args.args[0], XZ_URL)
+            self.assertEqual(catalogue_path(directory).read_bytes(), catalogue)
+
     def test_lola_mirror_requires_the_same_digest(self):
         url = LOLA + "ldem_16.img"
         files = {url: sha256(b"reference").hexdigest()}

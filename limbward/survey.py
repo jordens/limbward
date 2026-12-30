@@ -18,7 +18,7 @@ from .fetch import default_data_directory, digest, fetch
 from .geometry import REFERENCE_KM, WGS84_EQUATOR, WGS84_POLE, ephemeris_time, unit
 from .identity import build_label
 from .templating import render_page
-from .zodiac import XZ_SHA256, XZ_URL, read_stars
+from .zodiac import catalogue_path, read_stars
 
 A, B = WGS84_EQUATOR / 1000, WGS84_POLE / 1000  # SPICE distances are in km.
 MAS = u.mas.to(u.rad)
@@ -374,8 +374,7 @@ def write_calendar(
     start, end = interval
     data = default_data_directory() if data is None else data
     if catalogue is None:
-        fetch(data, files={XZ_URL: XZ_SHA256})
-        catalogue = data / "xz80q.dat"
+        catalogue = catalogue_path(data)
     fetch(data, ["de440s.bsp"])
     stars = read_stars(catalogue, faintest)
     with (

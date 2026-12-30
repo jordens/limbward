@@ -2,8 +2,14 @@
 
 import numpy as np
 
-XZ_URL = "https://vizier.cfa.harvard.edu/ftp/cats/I/291/xz80q.dat"
+from .fetch import XZ_URL, fetch
+
 XZ_SHA256 = "908873651416c4dad14c53b838518f6fd9c605821c8db3bd2b4112393f1e29ce"
+
+
+def catalogue_path(directory):
+    fetch(directory, files={XZ_URL: XZ_SHA256})
+    return directory / "xz80q.dat"
 
 
 def read_stars(path, faintest, identifier=None):

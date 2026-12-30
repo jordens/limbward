@@ -17,6 +17,12 @@ from .progress import report
 NAIF = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/"
 LOLA = "https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/"
 LOLA_MIRROR = "https://imbrium.mit.edu/DATA/LOLA_GDR/CYLINDRICAL/IMG/"
+XZ_URL = "https://vizier.cfa.harvard.edu/ftp/cats/I/291/xz80q.dat"
+MIRRORS = {
+    LOLA + "ldem_16.img": LOLA_MIRROR + "LDEM_16.IMG",
+    LOLA + "ldem_16.lbl": LOLA_MIRROR + "LDEM_16.LBL",
+    XZ_URL: "https://vizier.china-vo.org/ftp/cats/I/291/xz80q.dat",
+}
 FILES = {
     NAIF
     + "spk/planets/de440s.bsp": "c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2",
@@ -116,9 +122,7 @@ def fetch(directory, names=None, *, files=FILES):
         print(f"Downloading {target.name}", flush=True)
         with TemporaryDirectory(dir=directory, prefix=".limbward-part-") as staging:
             temporary = Path(staging) / target.name
-            sources = [url]
-            if url in (LOLA + "ldem_16.img", LOLA + "ldem_16.lbl"):
-                sources.append(LOLA_MIRROR + target.name.upper())
+            sources = (url, MIRRORS[url]) if url in MIRRORS else (url,)
             for address in sources:
                 label = f"Downloading {target.name} from {address.split('/')[2]}"
                 report(label)
@@ -137,13 +141,9 @@ def fetch(directory, names=None, *, files=FILES):
                 except (OSError, HTTPException) as error:
                     if isinstance(error, HTTPError):
                         error.close()
-                        transient = 500 <= error.code < 600
-                    else:
-                        transient = isinstance(
-                            error,
-                            (URLError, ConnectionError, TimeoutError, HTTPException),
-                        )
-                    if address == sources[-1] or not transient:
+                    if address == sources[-1] or not isinstance(
+                        error, (URLError, ConnectionError, TimeoutError, HTTPException)
+                    ):
                         raise DownloadError(
                             f"Could not prepare {target.name} from {address}: {error}"
                         ) from error
