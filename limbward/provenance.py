@@ -10,6 +10,7 @@ from functools import cache
 from importlib.metadata import version
 from pathlib import Path
 
+import numpy as np
 import rasterio
 import spiceypy as spice
 from astropy.utils import iers
@@ -81,6 +82,53 @@ def _fingerprint(inputs):
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
+def timeline_fingerprint(epoch, stations):
+    """Bind the issued clock, coverage and crossings across browser JSON round trips."""
+    return _fingerprint(
+        [
+            epoch,
+            {
+                name: [
+                    [float(t) + 0.0 for t in s["window"]],
+                    [[float(a) + 0.0, float(b) + 0.0] for a, b in s["dark"]],
+                    float(s["closest_ray_height_km"]) + 0.0,
+                    s["clipped"],
+                ]
+                for name, s in stations.items()
+            },
+        ]
+    )
+
+
+def verify_timeline(epoch, issued):
+    expected = issued["provenance"].get("timeline_sha256")
+    if not expected:
+        raise ValueError(
+            "This project has no timeline checksum. Open the saved times in Limbward or choose Recalculate to issue a new prediction."
+        )
+    if expected != timeline_fingerprint(epoch, issued["stations"]):
+        raise ValueError(
+            "Cannot verify the saved station times. Download the original project from the field sheet or recalculate from the event."
+        )
+
+
+def check_passage(name, saved, curve, shift):
+    """Require the same crossings and coverage within half a displayed millisecond."""
+    if (
+        list(curve.clipped) != saved["clipped"]
+        or len(curve.dark) != len(saved["dark"])
+        or not np.allclose(
+            curve.time[[0, -1]] + shift, saved["window"], rtol=0, atol=0.0005
+        )
+        or not np.allclose(
+            curve.endpoints + shift, np.ravel(saved["dark"]), rtol=0, atol=0.0005
+        )
+    ):
+        raise ValueError(
+            f"Station {name}: the solver does not reproduce the saved timeline. Recalculate for a new comparison."
+        )
+
+
 def bind_prediction(campaign, event, terrain):
     """Record the adopted inputs and their replay checks in a fresh prediction."""
     inputs = dict(
@@ -95,6 +143,9 @@ def bind_prediction(campaign, event, terrain):
     provenance = campaign["provenance"]
     inputs.setdefault("iers_data_version", version("astropy-iers-data"))
     provenance["orientation"] = orientation_rows(event["epoch"])
+    provenance["timeline_sha256"] = timeline_fingerprint(
+        campaign["epoch"], {s["name"]: s for s in campaign["stations"]}
+    )
     provenance["projection_sha256"] = projection_fingerprint(inputs)
     provenance["replay_sha256"] = replay_fingerprint(
         inputs,
@@ -135,6 +186,7 @@ def verify_replay(event, issued):
             "The project inputs differ from the issued prediction. "
             "Use Download project on the original field sheet for the issued inputs."
         )
+    verify_timeline(event["timeline_epoch"], issued)
     return provenance["orientation"]
 
 

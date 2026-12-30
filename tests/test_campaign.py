@@ -7,10 +7,11 @@ from astropy.time import Time
 from astropy.utils import iers
 
 from limbward.campaign import calculation_inputs, read_project
+from limbward.clearance import Clearance
 from limbward.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
 from limbward.geometry import RAY_MODEL
-from limbward.provenance import replay_astronomy
-from limbward.report_notes import light_path_notes, numerical_notes
+from limbward.provenance import check_passage, replay_astronomy
+from limbward.report_notes import light_path_notes, numerical_notes, prediction_change
 from limbward.roads import configured_road_extract, station_roads
 
 
@@ -50,6 +51,28 @@ class CampaignFiles(unittest.TestCase):
         self.assertEqual(event["stations"], fresh["stations"])
         self.assertNotIn("terrain_sha256", fresh)
         self.assertEqual(fresh["astronomy_sha256"], project["astronomy_sha256"])
+
+    def test_replay_checks_contacts_on_the_issued_clock(self):
+        curve = Clearance([0, 1, 2], [-1, -1, 1])
+        saved = {"window": [10, 12], "dark": [[10, 11.5]], "clipped": [True, False]}
+        check_passage("A", saved, curve, 10)
+        saved["dark"][0][1] += 0.020
+        with self.assertRaisesRegex(ValueError, "Station A"):
+            check_passage("A", saved, curve, 10)
+
+    def test_recalculation_scores_only_common_coverage(self):
+        old = {"window": [-3, 3], "dark": [[-3, 2]], "closest_ray_height_km": 1}
+        new = {
+            "name": "A",
+            "window": [-2, 4],
+            "dark": [[-2, 0], [0.25, 2], [3, 4]],
+            "closest_ray_height_km": 0.998,
+        }
+        summary = prediction_change(old, new)
+        self.assertIn("+1.000 s", summary)
+        self.assertIn("-2.00 m", summary)
+        self.assertIn("0.250 s", summary)
+        self.assertIn("5.000 s", summary)
 
     def test_issued_forecast_is_local_to_replay(self):
         project = read_project(Path("events/berlin.project.json").read_bytes())

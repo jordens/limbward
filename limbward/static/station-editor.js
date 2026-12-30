@@ -157,8 +157,10 @@ fieldSheet.onclick = async () => {
 };
 
 document.addEventListener("formdata", (event) => {
-  if (event.target.matches("#rescout, #update-star"))
+  if (event.target.matches("#rescout"))
     event.formData.set("plan", JSON.stringify(editablePlan(currentView.event)));
+  if (event.target.matches("#update-star"))
+    event.formData.set("plan", JSON.stringify(currentView.event));
 });
 
 controls();

@@ -12,6 +12,13 @@ SKYLINE_TOLERANCE = 0.03
 INTERPOLATION_TOLERANCE = 0.05
 
 
+def visibility_differences(first, second):
+    """Durations of uninterrupted disagreement between two sets of dark intervals."""
+    # Simultaneous endpoints leave visibility disagreement unchanged.
+    edges = np.setxor1d(first, second)
+    return edges[1::2] - edges[::2]
+
+
 def refine(time, value, depth, rate, evaluate, *, limit=32768):
     """Bisect wherever a clearance changing at most rate m/s can cross zero.
 
@@ -220,10 +227,7 @@ class Clearance:
         ):
             raise ValueError("Compare a subset spanning the same time window.")
         coarse = Clearance(grid, self.value[indices])
-        # A boundary in just one solution toggles disagreement. Simultaneous
-        # transitions leave it unchanged, including at the two clipping limits.
-        edges = np.setxor1d(self.endpoints, coarse.endpoints, assume_unique=True)
-        durations = edges[1::2] - edges[::2]
+        durations = visibility_differences(self.endpoints, coarse.endpoints)
         return {
             "step": coarse.time[1] - coarse.time[0],
             "disagreement": durations.sum(),

@@ -19,6 +19,7 @@ from .geometry import (
     shadow_track,
     unit,
 )
+from .provenance import check_passage
 from .shadow import depth_meridians
 from .station_prediction import ContactScan, StationPass
 
@@ -76,7 +77,8 @@ class Station:
 class CampaignFrame:
     """Shared campaign frame, uncertainty inputs and aperture measurements."""
 
-    def __init__(self, event, terrain):
+    def __init__(self, event, terrain, *, baseline=None):
+        self.baseline = baseline
         self.event = event
         pressure_scale = pressure_ratio(event)
         epoch = Time(event["epoch"])
@@ -156,6 +158,9 @@ class CampaignFrame:
         """Solve an aperture on the campaign clock, optionally projecting catalogue errors."""
         passage = self.scan.at_station(aperture, self.event["epoch"])
         shift = (passage.centre - self.anchor).to_value(u.s)
+        if self.baseline is not None:
+            name = aperture["name"]
+            check_passage(name, self.baseline["stations"][name], passage.curve, shift)
         offset = self.displacement(passage.site) @ self.normal
         modes = self.stellar_modes(passage.site, passage.centre) if stellar else None
         return Station(passage, shift, offset, modes)

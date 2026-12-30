@@ -6,6 +6,8 @@ During a graze, a star appears to skim the edge of the Moon. As the Moon moves, 
 
 The organizer sends each observer a field sheet with the prediction for their telescope. Open the HTML file in a browser, even offline. Check the station name and coordinates at the top. On the station map you can inspect other pins while keeping your own prediction in view.
 
+Use **Prediction window** to plan the recording. If the star is already hidden at the start or still hidden at the end, record beyond that boundary to catch the missing contact.
+
 Each change in visibility is a **contact**. A disappearance (**D**) begins a dark interval. A reappearance (**R**) ends it. If the star disappears again, the brief opening between R and D is a **flash**.
 
 Read a row across to see the contact time and how long the following interval lasts. Times count in seconds from the UTC printed above the table and continue past 60. If the prediction starts or ends with the star hidden, the sheet can give only a minimum duration for that dark interval.
@@ -42,7 +44,7 @@ To see which valley two telescopes sample, compare their tracks on the shared lu
 
 Check the **aperture height** at each site. This is the height of the telescope’s optical axis above the WGS84 reference ellipsoid. Heights above sea level use a different zero and need [conversion](data-acquisition.md#station-coordinates-and-heights-in-external-views). Limbward adds the instrument height to the mapped ground elevation and updates the estimate when you move the pin.
 
-If **Terrain height** shows a dash, check the aperture height before relying on the times. Without a local estimate or manual entry, the planner uses the event’s reference height. Enter the measured aperture height if you have it. A manual height stays fixed when you move the pin. Choose **Use terrain + … m** to resume automatic estimates.
+If **Terrain height** shows a dash, check the aperture height before relying on the times. Without a local estimate or manual entry, the planner uses the event’s reference height. If you surveyed the site with GNSS, correct the antenna position for the horizontal and vertical offsets to the telescope aperture. Enter the resulting coordinates and height. A manual height stays fixed when you move the pin. Choose **Use terrain + … m** to resume automatic estimates.
 
 The dashed sightline on the station map points toward the star. Check that direction from the observing position for trees, buildings and other obstructions. The planner can check mapped obstacles only where it has local surface data.
 
@@ -52,7 +54,7 @@ Save the project to keep the stations together. Select each station in turn and 
 
 On the Events page, reopen the original from **Saved projects** to continue editing it in place. You can also use **Open event or project…** to open a `.project.json` file directly. Opening a plain event this way creates a separate project on first save. Uploading through a browser file picker works on a copy.
 
-If the planner can show only the saved prediction, use the offered recalculation to edit the stations. For a comparison with a recording, choose **Download project** on the observer’s sheet to recover the [issued prediction](data-acquisition.md#tracing-an-issued-prediction).
+If the planner can show only the saved prediction, choose **Recalculate** to edit the stations. At an unchanged aperture, the [comparison](data-acquisition.md#investigate-a-difference-between-predictions) shows how the new prediction changes the timing and visibility. For a comparison with a recording, choose **Download project** on the observer’s sheet to recover the [issued prediction](data-acquisition.md#tracing-an-issued-prediction).
 
 ## Reduce a recording
 

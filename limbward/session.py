@@ -158,7 +158,7 @@ class PlanningSession:
         with spice.KernelPool(self._kernels):
             terrain = self._lunar_terrain(event["terrain"], event["terrain_sha256"])
             view = predict(
-                CampaignFrame(event, terrain),
+                CampaignFrame(event, terrain, baseline=issued),
                 event["stations"],
                 event["active_station"],
                 surfaces=self._survey(event, "surface"),
@@ -220,7 +220,13 @@ class PlanningSession:
             ground = self._survey(event, "ground")
             surfaces = self._survey(event, "surface")
             report("Locating the graze limit on the reference Moon")
-            frame = CampaignFrame(event, terrain)
+            original = self._replay or {}
+            same_grid = settings == original.get("sampling")
+            same_terrain = terrain.checksums == original.get("terrain_sha256")
+            baseline = (
+                original.get("prediction") if same_grid and same_terrain else None
+            )
+            frame = CampaignFrame(event, terrain, baseline=baseline)
             placement = None
             if sites is None:
                 # Batch mean-limb placement uses only the configured local rasters.

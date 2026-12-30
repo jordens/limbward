@@ -48,6 +48,10 @@ def validate_project(project):
             or set(names) != results.keys()
         ):
             raise ValueError("Prediction results must match the station names.")
+        if "timeline_sha256" in prediction.get("provenance", {}):
+            from .provenance import verify_timeline
+
+            verify_timeline(project["timeline_epoch"], prediction)
 
 
 def read_project(data):

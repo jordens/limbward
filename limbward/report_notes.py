@@ -11,6 +11,7 @@ from astropy import units as u
 from astropy.coordinates import Angle
 
 from .campaign import contact_indices, numerical_warnings
+from .clearance import visibility_differences
 from .geometry import (
     ATMOSPHERE_RADIUS_M,
     RAY_MODEL,
@@ -535,6 +536,35 @@ def prediction_window(epoch, sites, *, field=False):
     return f"{start:%Y-%m-%d}{gap}{start:%H:%M:%S}–{end.strftime(end_format)} UTC"
 
 
+def prediction_change(previous, current):
+    """Compare two scans of one aperture on the same UTC clock."""
+    left = max(previous["window"][0], current["window"][0])
+    right = min(previous["window"][1], current["window"][1])
+    if left >= right:
+        return "The new and previous prediction windows do not overlap."
+
+    def intervals(scan):
+        return [
+            (max(left, a), min(right, b))
+            for a, b in scan["dark"]
+            if a < right and b > left
+        ]
+
+    duration = visibility_differences(intervals(previous), intervals(current)).sum()
+    # Station scans are symmetric about local closest approach.
+    delay = np.mean(current["window"]) - np.mean(previous["window"])
+    height = 1000 * (
+        current["closest_ray_height_km"] - previous["closest_ray_height_km"]
+    )
+    if duration == delay == height == 0:
+        return f"Station {current['name']} · closest approach and visibility unchanged."
+    return (
+        f"New − previous at {current['name']} · closest approach {delay:+z.3f} s · "
+        f"minimum ray height {height:+z.2f} m · predicted visibility differs for {duration:.3f} s "
+        f"in {right - left:.3f} s of shared coverage"
+    )
+
+
 def observing_summary(campaign, table_sites, epoch, *, field=False):
     site = next(
         (s for s in table_sites if s["name"] == campaign.get("active_station")), None
@@ -552,6 +582,8 @@ def observing_summary(campaign, table_sites, epoch, *, field=False):
                 note += (
                     f" · WGS84 aperture {coordinates}, ellipsoidal height {height} m"
                 )
+        if previous := campaign.get("previous_scan"):
+            note += "\n" + prediction_change(previous, site)
         if not field and (instant := campaign.get("closest_approach")):
             note += f"\nClosest approach {display_utc(instant)}"
     else:

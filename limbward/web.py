@@ -26,6 +26,7 @@ from .catalogue import dr4_counterparts, gaia_star, lookup_star
 from .contact_table import contact_tables
 from .fetch import KERNELS, AstronomyChanged, DownloadError
 from .figures import station_labels, stations_outermost_first
+from .geometry import geodetic_coordinates
 from .ground import HeightUnavailable, instrument_offset
 from .identity import generator, prediction_credit
 from .occult import annual_paths, read_path
@@ -384,7 +385,16 @@ def scout(event, *, model=None, error=""):
     )
 
 
-def render_editor(campaign):
+def render_editor(campaign, baseline=None):
+    if baseline and "prediction" in baseline:
+        name = campaign["active_station"]
+        aperture = next(s for s in campaign["stations"] if s["name"] == name)
+        if any(
+            s["name"] == name
+            and geodetic_coordinates(s) == geodetic_coordinates(aperture)
+            for s in baseline["stations"]
+        ):
+            campaign["previous_scan"] = baseline["prediction"]["stations"][name]
     bench = workbench()
     directory = bench.session.data_directory
     return render_report(
@@ -434,7 +444,7 @@ def project(key):
     return open_event(event)
 
 
-def open_event(project):
+def open_event(project, *, baseline=None):
     """Show issued contacts even when the local data cannot reconstruct the view.
 
     Inputs without a prediction open in Scout or trigger a station calculation.
@@ -459,7 +469,7 @@ def open_event(project):
                 return saved_prediction(project, event)
         else:
             updated = workbench().session.predict(event, defer_terrain_map=True)
-    return render_editor(updated)
+    return render_editor(updated, baseline)
 
 
 def saved_prediction(project, event, error=None):
@@ -500,7 +510,7 @@ def recalculate(project, station, replace_terrain):
     except PROJECT_ERRORS as error:
         return saved_prediction(project, event, error), 400
     g.edited = True
-    return render_editor(updated)
+    return render_editor(updated, project)
 
 
 def published_path(content, filename):
@@ -598,7 +608,7 @@ def save_project():
 @routes.post("/stellar-solution")
 def stellar_solution():
     with project_input():
-        event = editable_project(json.loads(request.form["plan"]))
+        event = json.loads(request.form["plan"])
         candidates = dr4_counterparts(event["star"].get("source", ""))
     return page("stellar-solution.html", event=event, candidates=candidates)
 
@@ -608,7 +618,8 @@ def stellar_solution():
 def plan():
     if "stellar" in request.args:
         with project_input():
-            event = editable_project(json.loads(request.form["plan"]))
+            baseline = json.loads(request.form["plan"])
+            event = editable_project(baseline)
             old = event["star"]
             star = gaia_star(request.form["designation"])
             if event["title"] == old.get("source"):
@@ -616,7 +627,7 @@ def plan():
             event["star"] = star
         # A recalculation starts a new desktop project, even when the parent has a binding.
         g.edited = True
-        return open_event(event)
+        return open_event(event, baseline=baseline)
     if "star" in request.args:
         with project_input():
             return lookup_star(request.form["id"], workbench().session.data_directory)

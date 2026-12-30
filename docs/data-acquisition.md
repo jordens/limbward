@@ -64,13 +64,17 @@ For a replay from the command line, pass the issued project or the full report t
 python -m limbward.predict build/paint-rock.json build/replay.project.json --project-only
 ```
 
-Replay uses the saved daily Earth orientation values and checks the astronomical and lunar terrain files against the hashes in the project. Limbward can fetch missing public files while the original versions remain available. For offline replay or a local survey, archive the [data directory](#file-placement-and-cleanup) with the project and select that copy with `--data`.
+Opening the project checks its station timelines against the saved checksum, even offline. Older projects without this checksum can display the issued times. To use them for a new reduction, choose **Recalculate** and save the new prediction separately. A numerical replay goes further. It uses the saved daily Earth orientation, verifies the astronomical and lunar terrain files, then checks that the solver reproduces the clipped ends and every contact and window boundary within 0.5 ms. Changing the terrain or sampling makes a new comparison.
+
+Limbward can fetch missing public files while the original versions remain available. For offline replay or a local survey, archive the [data directory](#file-placement-and-cleanup) with the project and select that copy with `--data`.
 
 For a new comparison with the installed astronomy and solver, add `--recalculate` and choose a different output file. This keeps the stellar solution, telescope positions and lunar terrain fixed. To select the terrain again, add `--terrain auto`. Both options also work with `limbward.fetch --event` when preparing grids in advance. Keep the issued times as the baseline for the recording.
 
 ### Investigate a difference between predictions
 
-First check that the calculations used the same telescope and time window. Then compare the software build, calculation date and saved Earth orientation in `prediction.provenance`. The `orientation` entry contains the values used for replay. Use the project JSON to trace the remaining differences.
+After recalculation or **Compare stellar solution**, the planner compares the selected station at the same aperture. Positive changes mean a later closest approach or a higher minimum ray above the reference sphere. The duration of disagreement counts every second in the common window when one prediction hides the star and the other leaves it visible. This includes flashes with no matching contacts.
+
+When comparing files, first check that the calculations used the same telescope and time window. Then compare the software build, calculation date and saved Earth orientation in `prediction.provenance`. The `orientation` entry contains the values used for replay. Use the project JSON to trace the remaining differences.
 
 | Question | Evidence in the project |
 |---|---|

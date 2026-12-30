@@ -28,6 +28,13 @@ class ProjectFiles(unittest.TestCase):
         }
         self.assertEqual(read_project(json.dumps(report)), project)
 
+    def test_changed_contact_cannot_be_read_as_issued(self):
+        project = read_project(Path("events/berlin.project.json").read_bytes())
+        station = project["prediction"]["stations"][project["active_station"]]
+        station["dark"][0][0] += 0.020
+        with self.assertRaisesRegex(ValueError, "saved station times"):
+            read_project(json.dumps(project))
+
     def test_broken_station_binding_cannot_replace_the_project(self):
         project = json.loads(Path("events/berlin.project.json").read_bytes())
         with TemporaryDirectory() as tmp:
