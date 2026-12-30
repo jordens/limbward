@@ -1,13 +1,28 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
-from limbward.terrain import PolarLola
+from limbward.fetch import digest
+from limbward.predict import height_error_grid
+from limbward.terrain import PolarLola, height_error_paths
 
 
 class PolarLimb(unittest.TestCase):
+    def test_new_crop_does_not_hide_the_issued_error_grid(self):
+        with TemporaryDirectory() as directory:
+            paths = height_error_paths(Path(directory) / "terrain.tif", 1)
+            crop, parent = paths
+            parent.write_bytes(b"issued")
+            crop.write_bytes(b"new")
+            saved = digest(parent)
+            event = {"terrain_error_sha256": saved}
+            self.assertEqual(height_error_grid(event, paths), (parent, saved, None))
+            self.assertEqual(height_error_grid({}, paths), (crop, digest(crop), None))
+
     def test_encoded_heights_require_conversion_to_metres(self):
         with MemoryFile() as memory:
             with memory.open(

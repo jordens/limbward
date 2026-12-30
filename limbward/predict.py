@@ -162,19 +162,23 @@ def synoptic_tracks(stations, active, mean_angle):
     }
 
 
-def height_error_grid(event, terrain):
+def height_error_grid(event, paths):
     """Check the optional error grid against the plan before measuring timing errors."""
-    error_hash = None
-    error_warning = None
+    expected = event.get("terrain_error_sha256")
+    if "terrain_error_sha256" in event and expected is None:
+        return None, None, None
     try:
-        if terrain.error_path is not None and terrain.error_path.is_file():
-            error_hash = digest(terrain.error_path)
+        for path in paths:
+            if path.is_file():
+                checksum = digest(path)
+                if expected is None or expected == checksum:
+                    return path, checksum, None
     except OSError as exc:
-        error_warning = str(exc)
-    expected_error_hash = event.get("terrain_error_sha256", error_hash)
-    if expected_error_hash != error_hash:
-        error_warning = "The lunar height-error grid differs from the saved plan."
-    return expected_error_hash, error_warning
+        return None, expected, str(exc)
+    warning = (
+        "The lunar height-error grid differs from the saved plan." if expected else None
+    )
+    return None, expected, warning
 
 
 def measure(station, height_errors, warning):
@@ -206,10 +210,11 @@ def predict(
     ):
         raise ValueError("Choose a station in the issued array.")
     if issued is None:
-        error_hash, warning = height_error_grid(frame.event, frame.scan.terrain)
+        height_errors, error_hash, warning = height_error_grid(
+            frame.event, frame.scan.terrain.error_paths
+        )
     else:
         error_hash, warning = frame.event.get("terrain_error_sha256"), None
-    height_errors = bool(error_hash and not warning)
     stations = {}
     records = []
     for index, aperture in enumerate(sites):
@@ -243,7 +248,7 @@ def predict(
             frame.scan.terrain,
             frame.event.get("astronomy_sha256", {}),
             stellar_epoch_utc=frame.event["epoch"],
-            used_height_errors=height_errors,
+            height_errors=height_errors,
         ),
         "terrain_error_sha256": error_hash,
         "epoch": frame.anchor.utc.isot + "Z",

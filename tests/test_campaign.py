@@ -6,7 +6,7 @@ from pathlib import Path
 from astropy.time import Time
 from astropy.utils import iers
 
-from limbward.campaign import read_project
+from limbward.campaign import calculation_inputs, read_project
 from limbward.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
 from limbward.geometry import RAY_MODEL
 from limbward.provenance import replay_astronomy
@@ -36,6 +36,20 @@ class CampaignFiles(unittest.TestCase):
         self.assertIn("Trial", note.text)
         self.assertIn("17 ms", note.text)
         self.assertIn("0.128 m", note.text)
+
+    def test_recalculation_preserves_apertures_and_independent_terrain_choice(self):
+        path = Path("events/berlin.project.json")
+        fresh, project = calculation_inputs(path, terrain="auto", recalculate=False)
+        event, current = calculation_inputs(path, terrain=None, recalculate=True)
+        self.assertIn("prediction", project)
+        self.assertNotIn("prediction", current)
+        self.assertNotIn("prediction", event)
+        self.assertNotIn("astronomy_sha256", event)
+        self.assertNotIn("iers_data_version", event)
+        self.assertEqual(event["terrain_sha256"], project["terrain_sha256"])
+        self.assertEqual(event["stations"], fresh["stations"])
+        self.assertNotIn("terrain_sha256", fresh)
+        self.assertEqual(fresh["astronomy_sha256"], project["astronomy_sha256"])
 
     def test_issued_forecast_is_local_to_replay(self):
         project = read_project(Path("events/berlin.project.json").read_bytes())

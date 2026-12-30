@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import warnings
 from itertools import groupby
 from pathlib import Path
 from shutil import copyfile, rmtree
@@ -12,7 +13,13 @@ from astropy import units as u
 from astropy.time import Time
 from astropy.utils import iers
 
-from .campaign import contact_indices, editable_project, read_project, sampling_settings
+from .campaign import (
+    contact_indices,
+    editable_project,
+    numerical_warnings,
+    read_project,
+    sampling_settings,
+)
 from .comparison import comparison_figure
 from .fetch import KERNELS, astronomy_inputs, default_data_directory
 from .geometry import pressure_ratio, propagated_star
@@ -130,6 +137,10 @@ def reduce_contacts(project, rows, directory, gate):
         groups = list(matched_groups(rows, stations, issued, epoch, gate))
         if not groups:
             raise ValueError("No D/R observations for this target.")
+        budget = issued["provenance"]["numerical_allowances"]
+        for name in dict.fromkeys(site["name"] for site, _ in groups):
+            for warning in numerical_warnings(name, issued["stations"][name], budget):
+                warnings.warn(warning, stacklevel=2)
         terrain = load_terrain(directory / resolve_terrain(directory, event))
         terrain.verify(event["terrain_sha256"])
         star = propagated_star(event["star"], Time(event["epoch"]))

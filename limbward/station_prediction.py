@@ -17,7 +17,6 @@ from .geometry import (
     ephemeris_time,
     fresnel_length,
     geodetic_coordinates,
-    location,
     shadow_track,
     visible_pointing,
 )
@@ -143,9 +142,9 @@ class ContactScan:
         sampling.update(rate_limit=rate, unresolved=unresolved)
         return curve, depth, sampling
 
-    def timeline(self, station, epoch) -> Clearance:
-        """Sample a fixed window centred on the supplied recording epoch."""
-        return self._sample(location(station), Time(epoch))[0]
+    def timeline(self, station, epoch) -> "StationPass":
+        """Return the curve and its sampling checks on the supplied recording clock."""
+        return station_solution(self, geodetic_coordinates(station), epoch)
 
     def at_station(self, station, event_epoch) -> "StationPass":
         """Centre the scan on local closest approach near the supplied event epoch."""
@@ -201,14 +200,16 @@ class StationPass:
         )
 
     def measurements(
-        self, *, stellar: StellarModes | None = None, height_errors=False
+        self, *, stellar: StellarModes | None = None, height_errors=None
     ) -> StationMeasurements:
         """Measure on the local clock with optional stellar and terrain uncertainties."""
         curve, geometry = self.curve, self.geometry
         errors = warning = None
         if height_errors:
             try:
-                errors = terrain_contact_errors(self.scan.terrain, geometry)
+                errors = terrain_contact_errors(
+                    self.scan.terrain, geometry, height_errors
+                )
             except (RasterioIOError, ValueError) as exc:
                 warning = str(exc)
         clearance, fresnel = contact_diagnostics(self.scan.terrain, geometry)
@@ -254,17 +255,20 @@ def station_solution(scan: ContactScan, coords, epoch) -> StationPass:
     return StationPass(scan, coords, site, centre, *scan._sample(site, centre))
 
 
-def terrain_contact_errors(terrain, geometry: ContactGeometry):
+def terrain_contact_errors(terrain, geometry: ContactGeometry, path):
     """Evaluate the error grid only at unclipped D/R epochs, including ridge changes between samples."""
     curve = geometry.curve
     indices = curve.contacts
     estimates = [None] * curve.endpoints.size
     if not indices:
         return estimates
-    if terrain.error_path is None:
+    if path not in terrain.error_paths:
         raise ValueError("This lunar terrain has no height-error grid.")
     heights, projection = terrain.crest_errors(
-        geometry.radial[indices], geometry.starward[indices], geometry.radius[indices]
+        path,
+        geometry.radial[indices],
+        geometry.starward[indices],
+        geometry.radius[indices],
     )
     for i, h, factor in zip(indices, heights, projection, strict=True):
         if np.isfinite(h) and h >= 0:

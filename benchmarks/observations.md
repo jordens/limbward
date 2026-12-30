@@ -54,6 +54,8 @@ python benchmarks/japan.py 1072 --data data --audit
 python benchmarks/japan.py 1072 --data data --audit --terrain ldem_16.lbl
 ```
 
+The solver reports [unresolved time](../docs/graze_geometry.md#what-does-a-ten-centimetre-budget-cover) over the full prediction windows. Both fine-grid runs returned zero. This checks the search for crossings independently of how well they match the recordings.
+
 The [association audit](sequence.py) tests how strongly the result depends on the matching rule. In the edit distance of Victor & Purpura, shifting a contact by a chosen time costs as much as deleting it and inserting another. At a break-even time of one second this alternative gives the same contact and flash counts as ordered matching on both grids for both campaigns. Raising the time from 0.5 to 2 s increases the 2014 global-grid flash count from 0 to 9 and the fine-grid count from 49 to 51. The exact counts depend on the rule, but the advantage of the fine terrain persists. [Victor & Purpura (1996), temporal edit distance](https://doi.org/10.1152/jn.1996.76.2.1310)
 
 ## Two further tests of state and sequence

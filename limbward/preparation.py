@@ -7,7 +7,7 @@ from astropy.time import Time
 from rasterio.coords import BoundingBox
 from rasterio.windows import from_bounds
 
-from .campaign import editable_project, read_project, sampling_settings
+from .campaign import calculation_inputs, sampling_settings
 from .corridor import mean_limit, smooth_track
 from .fetch import KERNELS, astronomy_inputs, digest, fetch
 from .geometry import (
@@ -33,6 +33,7 @@ from .terrain import (
     PolarLola,
     TerrainUnavailable,
     adjusted_product,
+    height_error_paths,
     polar_coordinates,
     terrain_checksums,
 )
@@ -220,16 +221,17 @@ def terrain_file(directory, name, expected=None):
     raise TerrainUnavailable(f"Lunar terrain {name!r} is missing from {directory}.")
 
 
-def prepare_event(directory, path, *, height_errors=False):
+def prepare_event(
+    directory, path, *, height_errors=False, terrain=None, recalculate=False
+):
     """Warm the prediction cache without running a station prediction."""
     import spiceypy as spice
     from astropy.utils import iers
 
-    project = read_project(path.read_bytes())
-    event = editable_project(project)
+    event, replay = calculation_inputs(path, terrain=terrain, recalculate=recalculate)
     with (
         iers.conf.set_temp("auto_download", False),
-        replay_astronomy(project, astronomy_inputs(directory)),
+        replay_astronomy(replay, astronomy_inputs(directory)),
         spice.KernelPool([str(directory / k) for k in KERNELS]),
     ):
         name = resolve_terrain(directory, event)
@@ -244,12 +246,12 @@ def prepare_event(directory, path, *, height_errors=False):
                 raise ValueError("Height errors require a native adjusted polar grid.")
             url = POLAR_SOURCES[pole]
             bounds = src.bounds
-        companion = terrain.with_suffix(".errors.tif")
+        companion, parent = height_error_paths(terrain, pole)
         error_url = url.replace("_ADJ.TIF", "_ADJ_ERR.TIF")
-        parent = directory / error_url.rsplit("/", 1)[1]
         expected = event.get("terrain_error_sha256")
-        existing = companion if companion.is_file() else parent
-        if expected and existing.is_file() and digest(existing) == expected:
+        if expected and any(
+            p.is_file() and digest(p) == expected for p in (companion, parent)
+        ):
             # A verified grid can cover the issuing crests without covering
             # the entire, larger terrain window.
             return terrain

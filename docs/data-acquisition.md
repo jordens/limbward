@@ -64,9 +64,9 @@ For a replay from the command line, pass the issued project or the full report t
 python -m limbward.predict build/paint-rock.json build/replay.project.json --project-only
 ```
 
-Limbward uses the saved daily Earth orientation values and checks the astronomical and lunar terrain files against the hashes in the project. It can fetch missing public files while the original versions remain available. For offline replay or a local survey, archive the [data directory](#file-placement-and-cleanup) with the project and select that copy with `--data`.
+Replay uses the saved daily Earth orientation values and checks the astronomical and lunar terrain files against the hashes in the project. Limbward can fetch missing public files while the original versions remain available. For offline replay or a local survey, archive the [data directory](#file-placement-and-cleanup) with the project and select that copy with `--data`.
 
-You can still read the issued contacts if the original files are unavailable. A calculation with replacement data answers a different question about what you would predict with those inputs. Keep the issued times as the baseline for the recording.
+For a new comparison with the installed astronomy and solver, add `--recalculate` and choose a different output file. This keeps the telescope positions and lunar terrain fixed. To select the terrain again, add `--terrain auto`. Both options also work with `limbward.fetch --event` when preparing grids in advance. Keep the issued times as the baseline for the recording.
 
 ### Investigate a difference between predictions
 

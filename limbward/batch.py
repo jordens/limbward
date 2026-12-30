@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from .campaign import editable_project, project_json, read_project, sampling_settings
+from .campaign import calculation_inputs, project_json, sampling_settings
 from .fetch import default_data_directory
 from .identity import generator
 from .session import PlanningSession
@@ -15,6 +15,11 @@ def main():
     parser.add_argument("event", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--data", type=Path)
+    parser.add_argument(
+        "--recalculate",
+        action="store_true",
+        help="use current astronomy and solver instead of replaying the issued prediction",
+    )
     parser.add_argument(
         "--project-only",
         action="store_true",
@@ -54,8 +59,9 @@ def main():
         help="minimum nominal contacts in the preferred offset band",
     )
     args = parser.parse_args()
-    project = read_project(args.event.read_bytes())
-    event = editable_project(project, terrain=args.terrain)
+    event, replay = calculation_inputs(
+        args.event, terrain=args.terrain, recalculate=args.recalculate
+    )
     event["sampling"] = sampling_settings(
         event,
         step=args.step,
@@ -73,7 +79,7 @@ def main():
         "minimum": args.min_contacts,
     }
     directory = args.data or default_data_directory()
-    with PlanningSession(directory, replay=project) as session:
+    with PlanningSession(directory, replay=replay) as session:
         try:
             campaign = session.predict(
                 event,

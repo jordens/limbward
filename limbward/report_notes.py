@@ -10,7 +10,7 @@ import numpy as np
 from astropy import units as u
 from astropy.coordinates import Angle
 
-from .campaign import contact_indices
+from .campaign import contact_indices, numerical_warnings
 from .geometry import (
     ATMOSPHERE_RADIUS_M,
     RAY_MODEL,
@@ -428,25 +428,12 @@ def numerical_notes(predicted, budget):
     """Report exceptions across the array, regardless of the selected station."""
     if not budget or not predicted:
         return
-    text = (
+    checks = [
         f"The numerical target on the adopted terrain is {sum(budget.values()):.2f} m."
-    )
-    limit = budget["interpolation"]
+    ]
     for site in predicted:
-        if duration := site["sampling_comparison"]["unresolved"]:
-            text += f" At {site['name']}, the rate check or subdivision limit left {1000 * duration:.3g} ms unresolved."
-        worst = max(
-            (
-                abs(c)
-                for pair in site["contact_clearance"]
-                for c in pair
-                if c is not None
-            ),
-            default=0,
-        )
-        if worst > limit:
-            text += f" At {site['name']}, the largest absolute contact clearance was {worst:.4g} m (limit {limit:g} m)."
-    yield ModelNote("Numerical checks", text)
+        checks.extend(numerical_warnings(site["name"], site, budget))
+    yield ModelNote("Numerical checks", " ".join(checks))
 
 
 def event_references(event):

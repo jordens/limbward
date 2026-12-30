@@ -102,7 +102,9 @@ class SouthLeigh(unittest.TestCase):
                     terrain = recorded_terrain(event, [site], epoch, 130)
                     star = propagated_star(event["star"], epoch)
                     scan = ContactScan(terrain, star, 130, 1040, 5)
-                    dark = scan.timeline(site, event["epoch"]).dark
+                    passage = scan.timeline(site, event["epoch"])
+                    self.assertEqual(passage.sampling["unresolved"], 0)
+                    dark = passage.curve.dark
                     # The 2017 recording ends its timed sequence with a disappearance.
                     # Compare the identified sequence, preserving any interior extras.
                     predicted = np.ravel(dark)
@@ -203,7 +205,12 @@ class PaintRock(unittest.TestCase):
             # A failed second replacement restores the previous CSV.
             (root / "failed.csv").write_text("previous reduction")
             (root / "failed.svg").mkdir()
-            with self.assertRaises(OSError):
+            station["sampling_comparison"]["unresolved"] = 0.017
+            saved.write_text(json.dumps(project))
+            with (
+                self.assertWarnsRegex(UserWarning, "17 ms"),
+                self.assertRaises(OSError),
+            ):
                 reduce_cli(
                     [
                         str(saved),
@@ -239,7 +246,9 @@ class PaintRock(unittest.TestCase):
             for site in event["observations"]:
                 observed = site["records"][0]["dark"]
                 with self.subTest(observer=site["records"][0]["observer"]):
-                    intervals = scan.timeline(site, epoch).dark
+                    passage = scan.timeline(site, epoch)
+                    self.assertEqual(passage.sampling["unresolved"], 0)
+                    intervals = passage.curve.dark
                     np.testing.assert_allclose(intervals, observed, rtol=0, atol=0.5)
                     # Feeding the model's own contact times through the observation
                     # reduction should put the measured points back on the edge.
@@ -280,7 +289,9 @@ class Tunstall(unittest.TestCase):
             window_centre = "2019-03-26T03:30:27.5"
             terrain = recorded_terrain(event, [site], window_centre, 92.5)
             scan = ContactScan(terrain, star, 92.5, 740, 5)
-            timeline = scan.timeline(site, window_centre)
+            passage = scan.timeline(site, window_centre)
+            self.assertEqual(passage.sampling["unresolved"], 0)
+            timeline = passage.curve
             seconds = timeline.time
             times = Time(window_centre) + seconds * u.s
             instrument = location(site)

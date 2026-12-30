@@ -163,6 +163,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path)
     parser.add_argument(
+        "--recalculate",
+        action="store_true",
+        help="prepare the event with current astronomy",
+    )
+    parser.add_argument(
+        "--terrain", help="select auto or override the event's terrain filename"
+    )
+    parser.add_argument(
         "--event",
         type=Path,
         help="prepare the lunar terrain for this event or saved plan",
@@ -179,11 +187,17 @@ if __name__ == "__main__":
 
         try:
             print(
-                prepare_event(directory, args.event, height_errors=args.height_errors)
+                prepare_event(
+                    directory,
+                    args.event,
+                    height_errors=args.height_errors,
+                    terrain=args.terrain,
+                    recalculate=args.recalculate,
+                )
             )
         except (ValueError, OSError) as error:
             parser.error(str(error))
-    elif args.height_errors:
-        parser.error("--height-errors requires --event")
+    elif args.height_errors or args.terrain or args.recalculate:
+        parser.error("--height-errors, --terrain and --recalculate require --event")
     else:
         fetch(directory)

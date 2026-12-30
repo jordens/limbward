@@ -130,9 +130,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: |
           mkdir -p "$RUNNER_TEMP/pages"
-          # Prepare native grids separately so the prediction uses the issued Earth orientation.
-          jq 'del(.prediction, .astronomy_sha256, .iers_data_version, .terrain_sha256, .terrain_error_sha256) | .terrain = "auto"' events/berlin.project.json > "$RUNNER_TEMP/terrain.json"
-          python -m limbward.fetch --event "$RUNNER_TEMP/terrain.json" --height-errors
+          python -m limbward.fetch --event events/berlin.project.json --terrain auto --height-errors
           python -m limbward.predict events/berlin.project.json "$RUNNER_TEMP/example-prediction.json" --terrain auto
           python -m limbward.planner "$RUNNER_TEMP/example-prediction.json" "$RUNNER_TEMP/pages/field-sheet.html"
       - name: Open the published example offline

@@ -59,11 +59,11 @@ def read_project(data):
     return project
 
 
-def editable_project(project, *, terrain=None):
+def editable_project(project, *, terrain=None, recalculate=False):
     """Return inputs for a new calculation, expanding shared elevation credits.
 
-    Dropping the prediction discards its astronomy provenance. The lunar
-    terrain hashes stay in force unless the caller overrides the terrain.
+    Keep the installed file requirements unless recalculating with current
+    astronomy. The terrain stays pinned unless explicitly overridden.
     Nested data can be shared with the issued project, so replace changed
     records instead of mutating them.
     """
@@ -71,6 +71,9 @@ def editable_project(project, *, terrain=None):
         raise TypeError("Expected a Limbward project.")
     event = project.copy()
     event.pop("prediction", None)
+    if recalculate:
+        event.pop("astronomy_sha256", None)
+        event.pop("iers_data_version", None)
     if terrain is not None:
         event["terrain"] = terrain
         event.pop("terrain_sha256", None)
@@ -89,6 +92,26 @@ def editable_project(project, *, terrain=None):
             if station.get("height_source") == label:
                 station["height_source"] = sources[label]
     return event
+
+
+def calculation_inputs(path, *, terrain, recalculate):
+    """Return editable inputs and the source of the Earth orientation for this run."""
+    project = read_project(path.read_bytes())
+    event = editable_project(project, terrain=terrain, recalculate=recalculate)
+    return event, event if recalculate else project
+
+
+def numerical_warnings(name, station, budget):
+    """Report search coverage and crossing accuracy separately on the issued clock."""
+    if duration := station["sampling_comparison"]["unresolved"]:
+        yield f"At {name}, the rate check or subdivision limit left {1000 * duration:.3g} ms unresolved."
+    residuals = (
+        abs(c) for pair in station["contact_clearance"] for c in pair if c is not None
+    )
+    worst = max(residuals, default=0)
+    limit = budget["interpolation"]
+    if worst > limit:
+        yield f"At {name}, the largest absolute contact clearance was {worst:.4g} m (limit {limit:g} m)."
 
 
 def contact_indices(station):

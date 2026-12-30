@@ -416,8 +416,7 @@ def loaded_event(name):
                 303,
             )
     if "scout" in request.args or "stations" not in loaded.event:
-        event = editable_project(loaded.event)
-        return scout(local_astronomy(event) if bench.show_example else event)
+        return scout(editable_project(loaded.event, recalculate=bench.show_example))
     if loaded.editor_html is None:
         loaded.editor_html = open_event(loaded.event)
     return loaded.editor_html
@@ -488,17 +487,9 @@ def saved_prediction(project, event, error=None):
     )
 
 
-def local_astronomy(event):
-    """Let the new calculation bind installed inputs without changing the saved plan."""
-    event = event.copy()
-    event.pop("astronomy_sha256", None)
-    event.pop("iers_data_version", None)
-    return event
-
-
 def recalculate(project, station, replace_terrain):
     terrain = "auto" if replace_terrain else None
-    event = local_astronomy(editable_project(project, terrain=terrain))
+    event = editable_project(project, terrain=terrain, recalculate=True)
     event["active_station"] = station
     try:
         updated = workbench().session.predict(event, defer_terrain_map=True)
@@ -682,7 +673,7 @@ def edit():
         if "recalculate" in form:
             return recalculate(event, form["station"], form["recalculate"] == "auto")
         if "adopt_astronomy" in form:
-            event = local_astronomy(editable_project(event))
+            event = editable_project(event, recalculate=True)
             g.edited = True
     if "selected" in request.args:
         with project_input():

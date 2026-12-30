@@ -200,6 +200,7 @@ def replay(target, args):
     differences = []
     counts = np.zeros(5, dtype=int)
     duration = np.zeros((2, 3))
+    unresolved = 0.0
     interior_counts = np.zeros(2, dtype=int)
     association = defaultdict(lambda: np.zeros(2, dtype=int))
     for site, recording in records:
@@ -207,7 +208,11 @@ def replay(target, args):
         scan = ContactScan(
             terrain, star, half, int(np.ceil(2 * half / 0.25)), args.subdivisions
         )
-        timeline = scan.timeline(site, recording.centre.isot)
+        passage = scan.timeline(site, recording.centre.isot)
+        timeline = passage.curve
+        if remaining := passage.sampling["unresolved"]:
+            unresolved += remaining
+            print(site["name"], "unresolved in recording window (s)", remaining)
         dark = np.asarray(timeline.dark).reshape(-1, 2)
         predicted = timeline.endpoints[timeline.contacts]
         kinds = np.tile(["D", "R"], len(dark))[timeline.contacts]
@@ -259,6 +264,7 @@ def replay(target, args):
         counts += result
         print(site["name"], f"{site['latitude']:.5f}", *result, flush=True)
     print("total (eligible, matched, predicted, flashes, recovered)", *counts)
+    print("Unresolved across recording windows (s)", unresolved)
     for label, totals in zip(("nominal", "interior"), duration, strict=True):
         print(label, "scored, missed dark, extra dark (s)", totals.round(3))
     print("Missed dark interiors, extra interior geometric flashes:", *interior_counts)

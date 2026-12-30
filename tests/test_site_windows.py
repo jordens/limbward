@@ -393,7 +393,7 @@ class StationWindows(unittest.TestCase):
 
             def measure(distance):
                 trial = replace(passage, curve=Clearance(time, distance))
-                return trial.measurements(height_errors=True)
+                return trial.measurements(height_errors=Path("missing.tif"))
 
             empty = measurement_record(measure(np.ones(5)), 45)
             self.assertEqual(empty["dark"], [])

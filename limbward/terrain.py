@@ -30,6 +30,14 @@ def adjusted_product(source, pole):
     )
 
 
+def height_error_paths(path, pole):
+    """Local crop and parent grid, in preference order for fresh calculations."""
+    product = POLAR_SOURCES[pole].rsplit("/", 1)[1]
+    return path.with_suffix(".errors.tif"), path.with_name(
+        product.replace(".TIF", "_ERR.TIF")
+    )
+
+
 def polar_coordinates(points, pole):
     """Dimensionless map (X,Y)/(2R) for unit mean-Earth directions."""
     xy = points[..., [1, 0]] / (1 + pole * points[..., 2:])
@@ -76,7 +84,7 @@ def interpolate(a, b, c, d, u, v):
 
 
 class LolaTerrain:
-    error_path = None
+    error_paths = ()
     parent_url = None
 
     def display_radii(self, points):
@@ -165,13 +173,7 @@ class PolarLola(LolaTerrain):
             if adjusted:
                 self.parent_url = POLAR_SOURCES[self.pole]
             if t.a == -t.e == 60 and adjusted:
-                product = POLAR_SOURCES[self.pole].rsplit("/", 1)[1]
-                companion = Path(path).with_suffix(".errors.tif")
-                self.error_path = (
-                    companion
-                    if companion.is_file()
-                    else Path(path).with_name(product.replace(".TIF", "_ERR.TIF"))
-                )
+                self.error_paths = height_error_paths(Path(path), self.pole)
             if t.a <= 0 or t.e >= 0 or t.b or t.d or source.dtypes != ("float32",):
                 raise ValueError("expected north-up single-band PGDA float elevation")
             if source.scales != (1,) or source.offsets != (0,):
@@ -243,14 +245,14 @@ class PolarLola(LolaTerrain):
         ) / t.e - 0.5
         return y, x
 
-    def crest_errors(self, radial, ray, ray_radius):
+    def crest_errors(self, path, radial, ray, ray_radius):
         """Native-cell radial height error (m) and projection at each attaining crest."""
         depth = np.empty(len(radial))
         rho = self.radii(radial, ray, depth_m=depth, ray_radius=ray_radius)
         radius = np.hypot(rho, depth)
         q = (rho[:, None] * radial + depth[:, None] * ray) / radius[:, None]
         xy = 2 * self.reference * polar_coordinates(q, self.pole)
-        with rasterio.open(self.error_path) as src:
+        with rasterio.open(path) as src:
             t = src.transform
             if (
                 src.crs not in self.projections[self.pole]

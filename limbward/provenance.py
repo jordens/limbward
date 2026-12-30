@@ -163,7 +163,7 @@ def verify_prediction(event, issued):
     verify_replay(event, issued)
 
 
-def prediction_provenance(terrain, astronomy, *, stellar_epoch_utc, used_height_errors):
+def prediction_provenance(terrain, astronomy, *, stellar_epoch_utc, height_errors):
     hashes = {**astronomy, **terrain.checksums}
     sources = {}
     for url, checksum in FILES.items():
@@ -185,8 +185,8 @@ def prediction_provenance(terrain, astronomy, *, stellar_epoch_utc, used_height_
     }
     if terrain.parent_url:
         result["lunar_dem_parent"] = terrain.parent_url
-    if used_height_errors:
-        result["lunar_error_file"] = terrain.error_path.name
+    if height_errors:
+        result["lunar_error_file"] = height_errors.name
     return result
 
 
