@@ -100,7 +100,11 @@ class SpicaPath(unittest.TestCase):
             along = np.sum(track.starward * beta, axis=1)
             speed = along + np.sqrt(1 - np.sum(beta**2, axis=1) + along**2)
             ray = speed[:, None] * track.starward - beta
-            air = atmospheric_offset(site, times, station, ray)
+            raised = EarthLocation.from_geodetic(
+                site.lon, site.lat, site.height + 1 * u.km
+            )
+            up = unit((raised.get_gcrs_posvel(times)[0] - station).xyz.to_value(u.km).T)
+            air = atmospheric_offset(site, up, ray)
             projected = observer - moon + air
             projected -= np.sum(projected * ray, axis=1)[:, None] * ray
             # At either end of the depth search, compare with the Moon's

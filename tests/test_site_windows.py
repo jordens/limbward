@@ -262,7 +262,7 @@ class AtmosphericPath(unittest.TestCase):
             east = unit(np.cross([0, 0, 1], up))
             altitudes = np.deg2rad([0.0, 0.1, 2.3, 5.0, 10.0, 17.0, 45.0, 85.0, 90.0])
             rays = up * np.sin(altitudes[:, None]) + east * np.cos(altitudes[:, None])
-            offset = atmospheric_offset(site, times, position, rays)
+            offset = atmospheric_offset(site, up, rays)
             reading = {
                 "hpa": 1013.25,
                 "height": 840,
@@ -271,7 +271,7 @@ class AtmosphericPath(unittest.TestCase):
                 "utc": "2019-03-26T03:30:00Z",
             }
             scale = pressure_ratio({"pressure_reading": reading})
-            measured = atmospheric_offset(site, times, position, rays, scale)
+            measured = atmospheric_offset(site, up, rays, scale)
             np.testing.assert_allclose(measured, offset * np.exp(0.1))
 
         # First moment of ray curvature, integrated along straight-ray distance

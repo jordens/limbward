@@ -63,14 +63,20 @@ def pressure_ratio(event):
     return float(reading["hpa"] / standard_pressure(reading["height"]))
 
 
-def atmospheric_offset(site, times, station, ray, pressure_scale=1.0):
+def station_frame(site, times):
+    """Rotate the aperture and a point along its geodetic normal together."""
+    raised = EarthLocation.from_geodetic(site.lon, site.lat, site.height + 1 * u.km)
+    pair = np.stack((site, raised)).reshape(2, -1)
+    station, above = pair.get_gcrs_posvel(times)[0]
+    return station.xyz.to_value(u.km).T, unit((above - station).xyz.to_value(u.km).T)
+
+
+def atmospheric_offset(site, up, ray, pressure_scale=1.0):
     """Transverse displacement in km of the incoming asymptote at the aperture.
 
     First-order bending in a spherical exponential atmosphere. Integrate the
     curvature times distance along the vacuum path using height / scale height.
     """
-    raised = EarthLocation.from_geodetic(site.lon, site.lat, site.height + 1 * u.km)
-    up = unit((raised.get_gcrs_posvel(times)[0] - station).xyz.to_value(u.km).T)
     mu = np.clip(np.sum(up * ray, axis=-1), -1, 1)
     column = (
         SEA_LEVEL_COLUMN_M
@@ -168,8 +174,8 @@ def _chord(site, times, star_position, pressure_scale):
     """
     seconds = ephemeris_time(times)
     earth, _ = spice.spkpos("EARTH", seconds, "J2000", "NONE", "SSB")
-    station, _ = site.get_gcrs_posvel(times)
-    observer = earth + station.xyz.to_value(u.km).T
+    station, up = station_frame(site, times)
+    observer = earth + station
     direction = stellar_ray(star_position, observer)
     emission = seconds.copy()
     for _ in range(2):
@@ -190,7 +196,7 @@ def _chord(site, times, star_position, pressure_scale):
             direction, unit(from_sun), np.linalg.norm(from_sun, axis=1) / u.au.to(u.km)
         )
     )
-    air = atmospheric_offset(site, times, station, direction, pressure_scale)
+    air = atmospheric_offset(site, up, direction, pressure_scale)
     # Backtracking by another kilometre rewinds the Moon by 1/c seconds.
     anchor = separation + distance[:, None] * direction + air
     track = moving_ray(anchor, direction, state[:, 3:], emission)
