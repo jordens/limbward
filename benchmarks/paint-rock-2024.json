@@ -27,10 +27,12 @@
     }
   ],
   "star": {
-    "source": "HIP 65474 (Hipparcos new reduction)",
+    "source": "HIP 65474 (Hipparcos-2, linear motion only, unresolved system)",
     "epoch_year": 1991.25, "ra_deg": 201.29835228, "dec_deg": -11.16124494,
     "parallax_mas": 13.06, "pm_ra_cosdec_mas_yr": -42.35,
-    "pm_dec_mas_yr": -30.67, "rv_km_s": 0
+    "pm_dec_mas_yr": -30.67, "rv_km_s": 0,
+    "astrometry_errors": [0.59, 0.38, 0.70, 0.62, 0.37],
+    "astrometry_correlations": [-0.34254, -0.3484, 0.00951, -0.03473, 0.07715, -0.01693, 0.22789, 0.15909, -0.02824, -0.5409]
   },
   "references": {
     "IOTA · Spica campaign": "https://occultations.org/publications/rasc/2025/20241127Spica.htm",

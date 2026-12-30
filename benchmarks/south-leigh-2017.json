@@ -9,7 +9,9 @@
     "source": "Gaia DR3 3312628358950130176 (HIP 21039)",
     "epoch_year": 2016, "ra_deg": 67.66251575061, "dec_deg": 15.69176965906,
     "parallax_mas": 21.8684, "pm_ra_cosdec_mas_yr": 103.488,
-    "pm_dec_mas_yr": -24.354, "rv_km_s": 39.83
+    "pm_dec_mas_yr": -24.354, "rv_km_s": 39.83,
+    "astrometry_errors": [0.0635,0.0354,0.07,0.098,0.059],
+    "astrometry_correlations": [0.212,0.1071,0.285,-0.0461,-0.0951,-0.131,0.4165,0.2184,0.0393,-0.2094]
   },
   "references": {
     "IOTA reduction · observed UTC and station": "https://www.stargazer.me.uk/grazes/2017-02-05_GRAZE_81Tau%20SouthLeigh/Reduction-text.JPG",

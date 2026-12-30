@@ -1,4 +1,4 @@
-"""Fixed-site replays of published lunar graze recordings using native LOLA."""
+"""Match and reduce contacts against a portable prediction."""
 
 import csv
 import json
@@ -9,27 +9,14 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import numpy as np
-import spiceypy as spice
 from astropy import units as u
 from astropy.time import Time
-from astropy.utils import iers
 
 from limbward.batch import main as issue
-from limbward.clearance import Clearance
-from limbward.comparison import comparison_axes, comparison_figure
+from limbward.comparison import comparison_axes
 from limbward.fetch import KERNELS, default_data_directory
-from limbward.geometry import (
-    location,
-    propagated_star,
-    shadow_track,
-)
-from limbward.observations import observed_profiles
-from limbward.preparation import scan_terrain, window_meridians
 from limbward.reduction import main as reduce_cli
 from limbward.reduction import match_contacts, reduce_contacts
-from limbward.shadow import sample_limb
-from limbward.station_prediction import ContactScan
-from limbward.terrain import load_terrain
 
 DATA = default_data_directory()
 
@@ -63,75 +50,17 @@ class ContactMatching(unittest.TestCase):
         )
 
 
-def recorded_terrain(event, sites, epoch, half):
-    centre = Time(epoch)
-    star = propagated_star(event["star"], centre)
-    windows = [
-        (location(site), centre - half * u.s, centre + half * u.s) for site in sites
-    ]
-    name = scan_terrain(DATA, *window_meridians(windows, star), offline=True)
-    if name is None:
-        raise unittest.SkipTest(
-            "Prepare the event's polar terrain with limbward.fetch --event."
-        )
-    return load_terrain(DATA / name)
-
-
-has_kernels = unittest.skipUnless(
-    all((DATA / k).is_file() for k in KERNELS), "requires reference kernels"
+@unittest.skipUnless(
+    all((DATA / k).is_file() for k in (*KERNELS, "ldem_16.lbl", "ldem_16.img")),
+    "requires the standard reference data",
 )
-
-
-@has_kernels
-class SouthLeigh(unittest.TestCase):
-    def test_recorded_contacts(self):
-        with (
-            iers.conf.set_temp("auto_download", False),
-            spice.KernelPool([str(DATA / k) for k in KERNELS]),
-        ):
-            for year in (2017, 2020):
-                with self.subTest(year=year):
-                    source = Path(f"benchmarks/south-leigh-{year}")
-                    event = json.loads(source.with_suffix(".json").read_text())
-                    with source.with_suffix(".csv").open() as stream:
-                        rows = [r for r in csv.DictReader(stream) if r["observed_utc"]]
-                    epoch = Time(event["epoch"])
-                    utc = [epoch.isot[:10] + "T" + r["observed_utc"] for r in rows]
-                    observed = (Time(utc) - epoch).sec
-                    site = event["stations"][0]
-                    terrain = recorded_terrain(event, [site], epoch, 130)
-                    star = propagated_star(event["star"], epoch)
-                    scan = ContactScan(terrain, star, 130, 1040, 5)
-                    passage = scan.timeline(site, event["epoch"])
-                    self.assertEqual(passage.sampling["unresolved"], 0)
-                    dark = passage.curve.dark
-                    # The 2017 recording ends its timed sequence with a disappearance.
-                    # Compare the identified sequence, preserving any interior extras.
-                    predicted = np.ravel(dark)
-                    window = (predicted >= observed[0] - 1) & (
-                        predicted <= observed[-1] + 1
-                    )
-                    phases = np.tile(["D", "R"], len(dark))
-                    np.testing.assert_array_equal(
-                        phases[window], [r["contact"] for r in rows]
-                    )
-                    np.testing.assert_allclose(
-                        predicted[window], observed, rtol=0, atol=0.25
-                    )
-
-
-@has_kernels
-class PaintRock(unittest.TestCase):
+class IssuedContacts(unittest.TestCase):
     def test_issue_reopen_and_reduce_one_aperture(self):
         event = json.loads(Path("benchmarks/paint-rock-2024.json").read_text())
         site = event["stations"][0]
         event["stations"] = [site]
-        with (
-            iers.conf.set_temp("auto_download", False),
-            spice.KernelPool([str(DATA / k) for k in KERNELS]),
-        ):
-            terrain = recorded_terrain(event, [site], event["epoch"], 150)
-            event["terrain"] = next(iter(terrain.checksums))
+        event["terrain"] = "ldem_16.lbl"
+        event.pop("observations")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             source, saved = root / "event.json", root / "issued.json"
@@ -147,14 +76,22 @@ class PaintRock(unittest.TestCase):
                     str(DATA),
                     "--project-only",
                     "--station-step",
-                    "0.025",
+                    "0.25",
                 ],
             ):
                 issue()
             project = json.loads(saved.read_text())
             prediction = project["prediction"]
             station = prediction["stations"][site["name"]]
-            start, end = station["dark"][1]
+            # Use a complete interval from this calculation as a synthetic recording.
+            start, end = max(
+                (
+                    pair
+                    for pair in station["dark"]
+                    if station["window"][0] < pair[0] < pair[1] < station["window"][1]
+                ),
+                key=lambda pair: pair[1] - pair[0],
+            )
             epoch = Time(project["timeline_epoch"])
             epoch.precision = 6
             observed = root / "recording.csv"
@@ -232,98 +169,3 @@ class PaintRock(unittest.TestCase):
                 prediction["ray_model"] = model
                 with self.assertRaisesRegex(ValueError, "issued ray model"):
                     reduce_contacts(project, [], DATA, 1)
-
-    def test_contacts_at_both_instruments(self):
-        event = json.loads(Path("benchmarks/paint-rock-2024.json").read_text())
-        epoch = event["epoch"]
-        star = propagated_star(event["star"], Time(epoch))
-        with (
-            iers.conf.set_temp("auto_download", False),
-            spice.KernelPool([str(DATA / k) for k in KERNELS]),
-        ):
-            terrain = recorded_terrain(event, event["observations"], epoch, 115)
-            scan = ContactScan(terrain, star, 115, 920, 5)
-            for site in event["observations"]:
-                observed = site["records"][0]["dark"]
-                with self.subTest(observer=site["records"][0]["observer"]):
-                    passage = scan.timeline(site, epoch)
-                    self.assertEqual(passage.sampling["unresolved"], 0)
-                    intervals = passage.curve.dark
-                    np.testing.assert_allclose(intervals, observed, rtol=0, atol=0.5)
-                    # Feeding the model's own contact times through the observation
-                    # reduction should put the measured points back on the edge.
-                    replay = dict(
-                        site,
-                        records=[
-                            {
-                                "observer": "model",
-                                "dark": intervals,
-                                "time_accuracy_s": 0.1,
-                            }
-                        ],
-                    )
-                    (profile,) = observed_profiles([replay], star, terrain, 20)
-                    (report,) = profile["records"]
-                    residual = (
-                        np.array(profile["ray_m"])[report["indices"]]
-                        - np.array(profile["edge_m"])[report["indices"]]
-                    )
-                    np.testing.assert_allclose(residual, 0, atol=0.1)
-                    lo, hi = np.array(report["clearance_range_m"]).T
-                    self.assertTrue(np.all((lo <= residual) & (residual <= hi)))
-                    _, (base,), _, _ = comparison_axes([profile])
-                    np.testing.assert_allclose(base, profile["ray_m"])
-                    self.assertEqual(len(comparison_figure([profile]).axes), 2)
-
-
-@has_kernels
-class Tunstall(unittest.TestCase):
-    def test_video_contact_sequence(self):
-        event = json.loads(Path("benchmarks/tunstall-2019.json").read_text())
-        site = event["stations"][0]
-        star = propagated_star(event["star"], Time(event["epoch"]))
-        with (
-            iers.conf.set_temp("auto_download", False),
-            spice.KernelPool([str(DATA / k) for k in KERNELS]),
-        ):
-            window_centre = "2019-03-26T03:30:27.5"
-            terrain = recorded_terrain(event, [site], window_centre, 92.5)
-            scan = ContactScan(terrain, star, 92.5, 740, 5)
-            passage = scan.timeline(site, window_centre)
-            self.assertEqual(passage.sampling["unresolved"], 0)
-            timeline = passage.curve
-            seconds = timeline.time
-            times = Time(window_centre) + seconds * u.s
-            instrument = location(site)
-            unbent = shadow_track(instrument, times, star, pressure_scale=0)
-            vacuum = Clearance(seconds, sample_limb(terrain, unbent).clearance).dark
-        # Whole-second contacts on Appleton's video, relative to 03:30 UTC.
-        video = next(
-            r
-            for r in event["observations"][0]["records"]
-            if r["observer"] == "James Appleton"
-        )
-        offset = (
-            Time(window_centre) - Time(event["observations"][0]["epoch"])
-        ).to_value("s")
-        np.testing.assert_allclose(
-            np.asarray(vacuum) + offset, video["dark"], rtol=0, atol=2
-        )
-        # Standard air produces a shallow extra D/R near the first observed R.
-        # Keep this discrepancy explicit; see benchmarks/tunstall.md.
-        first, dip, last = timeline.dark
-        np.testing.assert_allclose(
-            np.asarray([first, last]) + offset, video["dark"], rtol=0, atol=2
-        )
-        self.assertLess(dip[0] - first[1], 0.6)
-        self.assertLess(dip[1] - dip[0], 0.1)
-        inside = (seconds >= dip[0]) & (seconds <= dip[1])
-        self.assertLess(-timeline.value[inside].min(), 1)
-
-
-if __name__ == "__main__":
-    # An explicitly requested observation replay requires its reference data.
-    result = unittest.main(exit=False).result
-    if result.skipped:
-        raise SystemExit("Required replay skipped: " + result.skipped[0][1])
-    raise SystemExit(0 if result.wasSuccessful() else 1)

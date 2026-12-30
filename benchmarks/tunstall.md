@@ -19,13 +19,15 @@ The published video times are rounded to the nearest second. Opposite rounding e
 
 Near the first reappearance, the standard atmosphere shifts the ray about 22 m inward relative to vacuum. We used the same 60 m lunar grid in both calculations and fixed the telescope height at 55 m above the ellipsoid, using the reported 10 m above mean sea level and local EGM96 geoid undulation of 44.884 m. [Field report, p. 18](https://oasi.org.uk/NL/NL_201906.pdf#page=18) · [Event and stellar solution](tunstall-2019.json)
 
-With standard air the ray clears the ridge for 0.448 s and then dips behind it for 0.044 s. At maximum clearance the ray passes 7.7 m above the outline. In the dip it penetrates only 0.51 m. Both distances are smaller than the 10.3 m Fresnel length at 550 nm. Appleton saw no flash on frame review. To decide whether the geometric sequence should be visible would require predicting the [diffracted light](../docs/graze_geometry.md#illumination-and-the-recorded-signal) integrated over each 20 ms exposure.
+With standard air the ray clears the ridge for 0.448 s and then dips behind it for 0.044 s. At maximum clearance the ray passes 7.7 m above the outline. In the dip it penetrates only 0.51 m. The [formal stellar uncertainty](observations.md#how-much-does-the-catalogue-epoch-matter) alone is about 2.3 m in ray height. The predicted dip is therefore too shallow to establish that the star passed behind this ridge.
+
+Even for the nominal track, both distances are smaller than the 10.3 m Fresnel length at 550 nm. Appleton saw no flash on frame review. To decide whether the geometric sequence should be visible would require predicting the [diffracted light](../docs/graze_geometry.md#illumination-and-the-recorded-signal) integrated over each 20 ms exposure.
 
 ## Reproduce the comparison
 
-From the checkout, run the [fixed-site test](../tests/test_observed_contacts.py) for 03:28:55–03:32:00 UTC. It checks the vacuum and standard-air DR3 sequences with local refinement of a 50 ms scan.
+From the checkout, run the [fixed-site comparison](replay.py) for 03:28:55–03:32:00 UTC. It checks the vacuum and standard-air DR3 sequences with local refinement of a 50 ms scan.
 
 ```sh
 python -m limbward.fetch --event benchmarks/tunstall-2019.json
-python tests/test_observed_contacts.py Tunstall
+python benchmarks/replay.py Tunstall
 ```

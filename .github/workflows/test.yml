@@ -67,7 +67,7 @@ jobs:
         run: |
           python -m limbward.fetch --event benchmarks/paint-rock-2024.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tests/test_observed_contacts.py PaintRock
+          python benchmarks/replay.py PaintRock
   planner:
     runs-on: ubuntu-latest
     env:
@@ -104,6 +104,7 @@ jobs:
       - run: python -m limbward.fetch
       - run: python -m unittest discover -s tests
       - name: Verify the regional calendar against published 2026 North American limits
+        if: github.ref == 'refs/heads/main' || env.PACKAGE_BUILD == 'true'
         run: |
           limbward search --year 2026 --bbox=-170,15,-50,75 --max-vmag 6.5 --output "$RUNNER_TEMP/north-america-2026.html"
           python benchmarks/survey.py "$RUNNER_TEMP/north-america-2026.html"

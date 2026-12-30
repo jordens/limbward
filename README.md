@@ -65,4 +65,6 @@ npx playwright install --no-shell chromium
 npm run test:browser
 ```
 
+Run a [recording comparison](benchmarks/observations.md) when a change could affect its scientific conclusion.
+
 Set `CHROME_BIN` to use an installed Chromium. Run `npm run review:complexity` to find long parameter lists and branching hotspots.

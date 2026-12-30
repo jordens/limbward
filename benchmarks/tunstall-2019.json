@@ -24,7 +24,9 @@
     "parallax_mas": 32.4133,
     "pm_ra_cosdec_mas_yr": 15.488,
     "pm_dec_mas_yr": 43.660,
-    "rv_km_s": 4.82
+    "rv_km_s": 4.82,
+    "astrometry_errors": [0.419,0.1737,0.476,0.626,0.353],
+    "astrometry_correlations": [0.2238,-0.0482,-0.2535,-0.4329,0.3572,-0.4272,-0.3448,-0.4441,-0.0378,0.2071]
   },
   "references": {
     "OASI · Tunstall observing report": "https://oasi.org.uk/NL/NL_201906.pdf#page=18",

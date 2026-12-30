@@ -4,10 +4,10 @@ A recording gives a clock time for each disappearance (D) or reappearance (R). A
 
 ## Replay a fixed-site comparison
 
-[Prepare the Paint Rock report](../docs/data-acquisition.md#prepare-a-calculation) in a checkout environment. Run the [two-instrument test](../tests/test_observed_contacts.py) and plot the lunar outline at the recorded times.
+[Prepare the Paint Rock report](../docs/data-acquisition.md#prepare-a-calculation) in a checkout environment. Run the [two-instrument comparison](replay.py) and plot the lunar outline at the recorded times.
 
 ```sh
-python tests/test_observed_contacts.py PaintRock
+python benchmarks/replay.py PaintRock
 python -m limbward.planner build/paint-rock.json build/paint-rock.svg --comparison
 ```
 
@@ -16,6 +16,31 @@ At each recorded UTC, **clearance** is the radial distance of the stellar ray fr
 The comparison plot can place both observations on one station’s scan when that scan covers every plotted lunar angle. A point then appears at the reference station’s time for reaching that angle. Its clearance still comes from its own telescope at the recorded UTC. Without full coverage the plot uses each station’s own ray and clock. If the record gives a symmetric UTC tolerance (`time_accuracy_s`), the bars span the clearances sampled within that tolerance.
 
 A **timing residual** is observed UTC minus calculated UTC for an identified pair. When you [reduce a recording](../docs/data-acquisition.md#compare-a-recording), Limbward matches D to D and R to R in time order at each station. Among alignments within `--gate` seconds per pair, it maximizes the pair count, then minimizes the sum of absolute timing residuals. The mean absolute error covers only those pairs. [Needleman & Wunsch (1970), dynamic programming for sequence alignment](https://www.sciencedirect.com/science/article/pii/0022283670900574)
+
+## How much does the catalogue epoch matter?
+
+To judge an issued forecast, compare the recording with the times sent to observers. To reconstruct the geometry, use measured Earth orientation for the observing date and propagate the stellar solution to that date. These two inputs age differently.
+
+Earth orientation is tabulated by date. Across these sites the final daily UT1 errors correspond to at most 11 mm of eastward position uncertainty and each polar motion error to at most 2.3 mm of site displacement. The stellar position comes from a fit over a limited observing period. At a lunar distance of 384,400 km, a proper motion error of 0.1 milliarcsecond per year accumulates to **1.86 m in ten years** before projection.
+
+We [propagate the catalogue covariance](../docs/graze_geometry.md#uncertainty-on-the-stellar-cut) and compare ray heights at the same angle around the Moon. The table gives the largest sampled formal standard deviation across each campaign. A shift along the track can also change the UTC of a contact.
+
+| Recording | Years from catalogue epoch | Ray height σ |
+|---|---:|---:|
+| Japan 2014 | −1.89 | 0.39 m |
+| South Leigh 2017 | +1.10 | 0.17 m |
+| Japan 2018 | +2.03 | 0.61 m |
+| Tunstall 2019 | +3.23 | 2.27 m |
+| South Leigh 2020 | +4.16 | 0.22 m |
+| Shiga 2023 | +7.61 | 0.24 m |
+| Hannut 2024 | +8.82 | 0.29 m |
+| Paint Rock 2024 | +33.66 | 21.1 m |
+
+Even the smallest entry exceeds the 0.10 m modelling allowance. The shift is shared across nearby telescopes, so adding stations cannot average it away. Holding the star fixed lets us isolate the effect of changing terrain in a replay. Assigning the remaining discrepancies to terrain alone would require independent stellar positions.
+
+The [Gaia DR3 source records](https://gea.esac.esa.int/archive/documentation/GDR3/Gaia_archive/chap_datamodel/sec_dm_main_source_catalogue/ssec_dm_gaia_source.html) also give reasons to question uniform motion. Gaia flags the 2020 South Leigh source as non-single. The renormalised unit weight error, a fit statistic expected near one, reaches 5.88 at Tunstall and 2.62 for Japan 2018. Formal errors cannot describe an unmodelled orbit or tell us which component disappeared. [Spica](#spica) uses Hipparcos instead.
+
+To repeat the calculation without lunar terrain, prepare the [reference data and geoid](#repeat-the-grid-comparison) and the [observations archive](#two-further-tests-of-state-and-sequence), then run `python benchmarks/stellar.py --data data`. The event files and [array stars](array-stars.json) supply the catalogue errors and correlations.
 
 ## Japanese arrays
 
@@ -78,14 +103,14 @@ Yet the prediction contained 44 contacts in the two windows. Across 221.630 s of
 
 ## South Leigh
 
-Here a published forecast supplies a second prediction. The historical comparison uses the [forecast correspondences](south-leigh-2017.csv) and [2020 timings](south-leigh-2020.csv) in place of a one-second gate. A gate would discard precisely the large forecast errors we want to measure.
+Here a published forecast supplies a second prediction. The replay pairs Limbward contacts within one second. For GRAZPREP we use the [forecast correspondences](south-leigh-2017.csv) and [2020 timings](south-leigh-2020.csv) in place of a one-second gate. A gate would discard precisely the large forecast errors we want to measure.
 
 Prepare both terrain grids before running the offline check of the Limbward sequences at the reported stations.
 
 ```sh
 python -m limbward.fetch --event benchmarks/south-leigh-2017.json
 python -m limbward.fetch --event benchmarks/south-leigh-2020.json
-python tests/test_observed_contacts.py SouthLeigh
+python benchmarks/replay.py SouthLeigh
 ```
 
 **81 Tauri, 2017.** The observer identified the forecast contacts corresponding to the video times (reported accuracy 0.040 s). The third measured contact appears out of order in the presentation. Four of the 13 timed contacts fall between the two excerpts in the [archived light curves](https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=B/occ/moon&SAO=93978), so the excerpts alone cannot reconstruct the sequence. Three forecast-only bright-limb rows lack sufficient visibility for scoring. We sum state disagreement from 19:16:00 UTC through the final timed disappearance at 19:18:19.569. The forecast position was about 7 m from the telescope. [IOTA reduction](https://www.stargazer.me.uk/grazes/2017-02-05_GRAZE_81Tau%20SouthLeigh/Reduction-text.JPG) · [Forecast and comparison, slides 10 and 19](https://esop36.de/lections/ESOP36-Graze_Occultation_of_81Tau.pdf#page=19)
@@ -96,4 +121,8 @@ python tests/test_observed_contacts.py SouthLeigh
 
 At Paint Rock the replay recovered both sequences, yet the timing errors differed between telescopes. With local refinement of a 50 ms scan, the ten Dunham1 video contacts gave a mean absolute timing error of 0.047 s and a mean absolute clearance of 7.7 m. The eight Dunham2 contacts gave 0.146 s and 23.3 m. Both timing and clearance show the larger discrepancy at the second telescope. [Station records](paint-rock-2024.json) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles4.zip)
 
-A published limit tests a different quantity. Across 73 sea-level entries in Occult’s southern path, Limbward’s closest approach was 0.07–1.26 s later. Solar cusp angles agreed within 0.032° across both limits. Component identity matters here because Occult places component Ab’s path about 100 m south and 0.2 s earlier than Aa’s. Limbward models one point source per project. [Event](spica-2024.json) · [Path rows](spica-occult-path.csv) · [Occult southern path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Northern path](https://occultations.org/publications/rasc/2024/20241127SpicaNlimit.txt) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles1.zip)
+The [Hipparcos-2 catalogue](https://vizier.cfa.harvard.edu/ftp/cats/I/311/ReadMe) fitted seven parameters to HIP 65474, including two accelerations. We use its position and proper motion for a linear extrapolation. The short fit gives no reason to assume constant acceleration for three decades. The 21 m scale describes the formal uncertainty of the linear extrapolation only. The agreement between predicted and recorded sequences cannot identify the occulted component.
+
+To reproduce the correlations, assemble the upper triangular matrix $U$ column by column from the main and [seven-parameter records](https://vizier.cfa.harvard.edu/ftp/cats/I/311/hip7p.dat). Following [Michalik et al. (2014), p. 15](https://arxiv.org/pdf/1407.4025#page=15), use $\nu=92-7$ and $s_0=(1-2/(9\nu)+27.38\sqrt{2/(9\nu)})^{3/2}$. Multiply each diagonal entry by $s_0/\sigma_i$ using the tabulated errors. Invert $U^\mathsf{T}U$ **before** extracting the first five parameters. Combine their marginal correlations with the published standard errors.
+
+A published limit tests a different quantity. Run `python benchmarks/spica.py` for the path comparison. Across 73 sea-level entries in Occult’s southern path, Limbward’s closest approach ranged from 0.041 s earlier to 1.025 s later than Occult’s whole-second times. At one sample on each limit the solar cusp angles agreed within 0.012°. Component identity matters here because Occult places component Ab’s path about 100 m south and 0.2 s earlier than Aa’s. Limbward models one point source per project. [Event](spica-2024.json) · [Path rows](spica-occult-path.csv) · [Occult southern path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) · [Northern path](https://occultations.org/publications/rasc/2024/20241127SpicaNlimit.txt) · [GRAZPREP KML](https://occultations.org/publications/rasc/2024/RiedelGEfiles1.zip)

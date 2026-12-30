@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import json
 from collections import defaultdict
 from pathlib import Path
 from zipfile import ZipFile
@@ -30,14 +31,7 @@ from limbward.shadow import sample_limb
 from limbward.station_prediction import ContactScan
 from limbward.terrain import PolarLola, load_terrain
 
-STARS = {
-    "1072": (105.60648278807, 17.75563899352, 4.1788, 19.639, 26.865, 24.31),
-    "2223": (233.88187249166, -14.78950078186, 20.2593, 64.631, 7.819, 0.0),
-    # Gaia DR3 3443011677589259136 at J2016.0, in VizieR I/355 conventions.
-    "77604": (87.40877556374, 27.55073123547, 5.4253, -5.781, -36.128, 55.82),
-    # XZ 13749: Gaia DR3 684705168093860608, propagated match to SAO 80604.
-    "13749": (135.89702156131, 20.55455475840, 1.8112, -21.100, -0.414, 53.92),
-}
+STARS = json.loads(Path(__file__).with_name("array-stars.json").read_text())
 RECENT = {
     "77604": ("2023 13", "2023 811", "S 77604 ", "2023-08-11"),
     "13749": ("2024  8", "20241025", "X 13749 ", "2024-10-25"),
@@ -162,21 +156,7 @@ def interpolation_differences(terrain, limb):
 
 
 def replay(target, args):
-    catalogue = dict(
-        zip(
-            (
-                "ra_deg",
-                "dec_deg",
-                "parallax_mas",
-                "pm_ra_cosdec_mas_yr",
-                "pm_dec_mas_yr",
-                "rv_km_s",
-            ),
-            STARS[target],
-            strict=True,
-        ),
-        epoch_year=2016,
-    )
+    catalogue = STARS[target]
     stations = list(
         instruments(target, args.geoid, args.data / "Latest_Observations.zip")
     )
