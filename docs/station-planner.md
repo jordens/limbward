@@ -18,7 +18,7 @@ Check both **Duration** and **Peak**. A brief flash may occupy only a fraction o
 
 Even a long flash can be faint. On the profile, zero height follows your line of sight to the star. The lunar skyline rises above zero when it blocks the star and drops below zero when the star clears it. **Peak** gives the greatest sampled separation during the interval, in metres at the Moon, with the same sign as the skyline. A small negative value means the star barely clears the terrain. Light diffracts around the edge, so a shallow flash or dip may have low contrast. A **†** beside **Peak** flags a small separation. [How the recorded signal forms](graze_geometry.md#illumination-and-the-recorded-signal)
 
-Try the [example field sheet](https://jordens.github.io/limbward/field-sheet.html). Select the second **R**. The star reappears at 02:20:03.960 UTC and disappears again 0.944 s later. At the sampled peak of −4.2 m, the line of sight clears the terrain by just four metres. The flash lasts nearly a second, yet its contrast may be low.
+Try the [example field sheet](https://jordens.github.io/limbward/field-sheet.html). Select the second **R**. The star reappears at 02:20:03.960 UTC and disappears again 0.944 s later. At the sampled peak of −4.4 m, the line of sight clears the terrain by just four metres. The flash lasts nearly a second, yet its contrast may be low.
 
 Even the existence of a short interval can depend on the assumed ridge height. An asterisk (\*) beside **Duration** means that when Limbward varied that height, it could no longer follow both contacts. They may merge, or one may move outside the prediction window. Allow extra recording time around the predicted interval.
 

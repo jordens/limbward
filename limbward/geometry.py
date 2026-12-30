@@ -16,7 +16,7 @@ REFERENCE_KM = 1737.4
 LUNAR_FRAME = "MOON_ME_DE440_ME421"
 # Conventional range for comparing projected heights in angular units.
 PROFILE_REFERENCE_DISTANCE_KM = 384_400.0
-RAY_MODEL = "moving-moon-solar-midpoint-air-v2"
+RAY_MODEL = "moving-moon-solar-midpoint-air-v3"
 ATMOSPHERE_RADIUS_M = 6_371_000.0
 SCALE_HEIGHT_M = 8400.0
 SEA_LEVEL_COLUMN_M = 2.3

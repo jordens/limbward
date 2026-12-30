@@ -7,6 +7,55 @@ from typing import NamedTuple
 
 import numpy as np
 
+# Deterministic allowances in metres on the adopted terrain.
+RAY_ALLOWANCE = 0.02
+SKYLINE_TOLERANCE = 0.03
+INTERPOLATION_TOLERANCE = 0.05
+
+
+def refine(time, value, depth, rate, evaluate, *, limit=32768):
+    """Bisect wherever a clearance changing at most rate m/s can cross zero.
+
+    The skyline search underestimates height by at most SKYLINE_TOLERANCE.
+    Bound cost on long near-tangencies and return the unresolved duration.
+    """
+    while True:
+        width = np.diff(time)
+        reach = rate * width / 2
+        mean = (value[:-1] + value[1:]) / 2
+        possible = (mean <= reach + SKYLINE_TOLERANCE) & (mean >= -reach)
+        # A sampled change larger than the motion envelope plus the
+        # one-sided search tolerance invalidates exclusion on this interval.
+        violation = abs(np.diff(value)) > 2 * reach + SKYLINE_TOLERANCE
+        pending = (possible | violation) & (reach > INTERPOLATION_TOLERANCE)
+        i = np.flatnonzero(pending)
+        if not i.size or i.size > limit:
+            break
+        limit -= i.size
+        mid = time[i] + width[i] / 2
+        heights, depths = evaluate(mid)
+        time = np.insert(time, i + 1, mid)
+        value = np.insert(value, i + 1, heights)
+        depth = np.insert(depth, i + 1, depths)
+    unresolved = float(width[violation | pending].sum())
+    curve = Clearance(time, value)
+    # A long grazing segment may exhaust the search. Still polish the
+    # identified crossings, without claiming coverage between them.
+    for _ in range(3):
+        roots = curve.endpoints[curve.contacts]
+        if not roots.size:
+            break
+        residual, depths = evaluate(roots)
+        bad = abs(residual) > INTERPOLATION_TOLERANCE
+        if not bad.any():
+            break
+        j = time.searchsorted(roots[bad])
+        time = np.insert(time, j, roots[bad])
+        value = np.insert(value, j, residual[bad])
+        depth = np.insert(depth, j, depths[bad])
+        curve = Clearance(time, value)
+    return curve, depth, unresolved
+
 
 class SamplingComparison(NamedTuple):
     step: float

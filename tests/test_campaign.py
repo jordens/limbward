@@ -10,11 +10,26 @@ from limbward.campaign import read_project
 from limbward.fetch import FILES, KERNELS, AstronomyChanged, verify_astronomy
 from limbward.geometry import RAY_MODEL
 from limbward.provenance import replay_astronomy
-from limbward.report_notes import light_path_notes
+from limbward.report_notes import light_path_notes, timing_notes
 from limbward.roads import configured_road_extract, station_roads
 
 
 class CampaignFiles(unittest.TestCase):
+    def test_unresolved_search_and_failed_crossing_are_reported_separately(self):
+        prediction = read_project(Path("events/berlin.project.json").read_bytes())[
+            "prediction"
+        ]
+        budget = prediction["provenance"]["numerical_allowances"]
+        self.assertAlmostEqual(sum(budget.values()), 0.10)
+        site = {
+            "name": "Trial",
+            "contact_clearance": [[None, -0.128]],
+            "sampling_comparison": {"unresolved": 0.017, "disagreement": 0},
+        }
+        (note,) = timing_notes(site, budget)
+        self.assertIn("17 ms", note.text)
+        self.assertIn("0.128 m", note.text)
+
     def test_issued_forecast_is_local_to_replay(self):
         project = read_project(Path("events/berlin.project.json").read_bytes())
         installed = project["astronomy_sha256"] | {"finals2000A.all": "later"}

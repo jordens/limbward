@@ -64,7 +64,7 @@ For these campaigns place the [official observations update](https://occultation
 
 The three telescopes in graze 2023/13 test whether good agreement in duration implies a correct sequence. We used Gaia DR3 3443011677589259136, the only DR3 source within 5 arcseconds of the XZ80Q position. Sôma independently identifies the same star. His diagram includes a height adjustment, so we compare directly to the recorded times. [Gaia source](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I/355/gaiadr3&Source=3443011677589259136) · [Sôma's reduction](https://mitsurusoma.higoyomi.com/files/sm230811al.png)
 
-On the 60 m grid, 27 of 41 eligible contacts paired with a mean absolute error of 0.056 s. Only four of 14 flashes had both ends reproduced. Almost all the disagreement was **missed darkness** (1.957 s of 1.961 s). The calculation stayed bright through nearly all of the ten remaining flashes, merging them across brief recorded disappearances.
+On the 60 m grid, 27 of 41 eligible contacts paired with a mean absolute error of 0.056 s. Only four of 14 flashes had both ends reproduced. Almost all the disagreement was **missed darkness** (1.956 s of 1.960 s). The calculation stayed bright through nearly all of the ten remaining flashes, merging them across brief recorded disappearances.
 
 Could timing tolerances explain the missing darkness? After trimming the endpoints, 1.44 s of missed darkness remained in 198.70 s. Three dark interiors stayed bright throughout in the model. Halving the maximum step from 50 to 25 ms with `--subdivisions 10` preserved all pair and flash counts and changed total disagreement by less than 1 ms. Neither check removes the discrepancy.
 
@@ -72,7 +72,7 @@ Could timing tolerances explain the missing darkness? After trimming the endpoin
 
 The converse occurs at the two stations of graze 2024/8. We used Gaia DR3 684705168093860608, which matches SAO 80604 in position and proper motion. With 60 m terrain the replay recovered all 15 flashes and paired 30 of 30 contacts at one telescope and four of six at the other. The paired mean absolute error was 0.079 s.
 
-Yet the prediction contained 44 contacts in the two windows. Across 221.630 s of known state it missed 9.091 s of darkness, of which 8.045 s survived trimming. Recovering every flash still left substantial errors in the duration of occultation.
+Yet the prediction contained 44 contacts in the two windows. Across 221.630 s of known state it missed 9.087 s of darkness, of which 8.040 s survived trimming. Recovering every flash still left substantial errors in the duration of occultation.
 
 ## South Leigh
 

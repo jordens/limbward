@@ -10,7 +10,7 @@ from astropy.time import Time
 from rasterio.errors import RasterioIOError
 
 from .astrometry import StellarModes
-from .clearance import Clearance, SamplingComparison
+from .clearance import Clearance, SamplingComparison, refine
 from .geometry import (
     REFERENCE_KM,
     closest_approach,
@@ -55,6 +55,8 @@ class StationMeasurements:
 
     geometry: ContactGeometry
     sampling: SamplingComparison
+    rate_limit: float
+    unresolved: float
     contact_clearance: list[float | None]
     fresnel: list[float | None]
     terrain_errors: list[TerrainError | None] | None
@@ -89,15 +91,21 @@ class ContactScan:
         subdivisions = max(1, int(np.ceil(step / sampling["station_step"])))
         return cls(terrain, star, half, intervals, subdivisions, pressure_scale)
 
-    def time_grid(self, *, fine=False):
+    @cached_property
+    def grid(self):
         """Local seconds including both limits, with aligned coarse and fine grids."""
-        intervals = self.intervals * self.subdivisions if fine else self.intervals
-        return np.linspace(-self.half_window, self.half_window, intervals + 1)
+        return np.linspace(
+            -self.half_window, self.half_window, self.intervals * self.subdivisions + 1
+        )
+
+    @property
+    def display_times(self):
+        return self.grid[:: self.subdivisions]
 
     def transect(self, site, axis, centre) -> Transect:
         """Project the coarse scan along a terrestrial unit vector at the aperture."""
         return transect_geometry(
-            site, axis, centre, self.time_grid(), self.star, self.pressure_scale
+            site, axis, centre, self.display_times, self.star, self.pressure_scale
         )
 
     def _sample(self, site, centre):
@@ -107,26 +115,33 @@ class ContactScan:
             )
             depth = np.empty_like(seconds)
             limb = sample_limb(self.terrain, track, depth=depth)
-            return limb.clearance, depth
+            return limb, depth
 
-        seconds = self.time_grid(fine=True)
+        seconds = self.grid
         visible_pointing(site, centre + seconds[[0, -1]] * u.s, self.star)
-        value, depth = evaluate(seconds)
-        # Include every crossing and same-sign approaches within one local
-        # step of zero. One batched pass keeps cost proportional to the brackets.
-        nearest = np.minimum(abs(value[:-1]), abs(value[1:]))
-        i = np.flatnonzero(nearest <= abs(np.diff(value)))
-        if i.size:
-            extra = np.linspace(seconds[i], seconds[i + 1], 16, endpoint=False)[
-                1:
-            ].ravel()
-            heights, depths = evaluate(extra)
-            seconds = np.r_[seconds, extra]
-            order = seconds.argsort()
-            seconds = seconds[order]
-            value = np.r_[value, heights][order]
-            depth = np.r_[depth, depths][order]
-        return Clearance(seconds, value), depth
+        limb, depth = evaluate(seconds)
+        widths = np.diff(seconds)
+        # Secant speed plus half a step of acceleration (see geometry reference).
+        margin = 10 * widths.max() / 2
+        speed = np.max(abs(np.diff(limb.ray_radius)) / widths) + margin
+        rotation = (
+            sum(
+                np.max(np.linalg.norm(np.diff(axis, axis=0), axis=1) / widths)
+                for axis in (limb.radial, limb.starward)
+            )
+            + margin / self.terrain.outer_radius
+        )
+        slope = self.terrain.slope_bound(
+            limb.radial, limb.starward, rotation * widths.max() / 2
+        )
+        rate = float(speed + rotation * slope)
+
+        def extra(times):
+            samples, depths = evaluate(times)
+            return samples.clearance, depths
+
+        curve, depth, unresolved = refine(seconds, limb.clearance, depth, rate, extra)
+        return curve, depth, rate, unresolved
 
     def timeline(self, station, epoch) -> Clearance:
         """Sample a fixed window centred on the supplied recording epoch."""
@@ -151,6 +166,8 @@ class StationPass:
     centre: Time
     curve: Clearance
     depth: np.ndarray
+    rate_limit: float
+    unresolved: float
 
     @cached_property
     def geometry(self) -> ContactGeometry:
@@ -198,7 +215,9 @@ class StationPass:
         clearance, fresnel = contact_diagnostics(self.scan.terrain, geometry)
         return StationMeasurements(
             geometry=geometry,
-            sampling=curve.compare_sampling(self.scan.time_grid(fine=True)),
+            sampling=curve.compare_sampling(self.scan.grid),
+            rate_limit=self.rate_limit,
+            unresolved=self.unresolved,
             contact_clearance=clearance,
             fresnel=fresnel,
             terrain_errors=errors,
@@ -235,8 +254,7 @@ def station_solution(scan: ContactScan, coords, epoch) -> StationPass:
     """Cache by physical aperture, scan and local epoch, independent of the campaign clock."""
     site = EarthLocation.from_geodetic(*coords)
     centre = Time(epoch, precision=6)
-    curve, depth = scan._sample(site, centre)
-    return StationPass(scan, coords, site, centre, curve, depth)
+    return StationPass(scan, coords, site, centre, *scan._sample(site, centre))
 
 
 def terrain_contact_errors(terrain, geometry: ContactGeometry):
@@ -249,7 +267,7 @@ def terrain_contact_errors(terrain, geometry: ContactGeometry):
     if terrain.error_path is None:
         raise ValueError("This lunar terrain has no height-error grid.")
     heights, projection = terrain.crest_errors(
-        geometry.radial[indices], geometry.starward[indices]
+        geometry.radial[indices], geometry.starward[indices], geometry.radius[indices]
     )
     for i, h, factor in zip(indices, heights, projection, strict=True):
         if np.isfinite(h) and h >= 0:
@@ -271,7 +289,7 @@ def contact_diagnostics(terrain, geometry: ContactGeometry):
     length = fresnel_length(geometry.light_time[indices])
     delta = (length / geometry.radius[indices])[:, None]
     # Sample both sides of the limb on the optical length scale.
-    centre = terrain.radii(radial, direction)
+    centre = terrain.radii(radial, direction, ray_radius=geometry.radius[indices])
     for i, residual in zip(indices, geometry.radius[indices] - centre, strict=True):
         clearance[i] = float(residual)
     try:

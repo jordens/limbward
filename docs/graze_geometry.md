@@ -285,19 +285,54 @@ $$
 
 An exact zero at a knot belongs to both adjoining segments. If both neighbours are hidden, that single zero does not create a flash. When the window begins or ends inside a dark interval the endpoint stays flagged as clipped. The solver converts station times to seconds from the common project epoch only after establishing the local sequence.
 
-Equal signs at the two samples guarantee a constant state for the linear interpolant. The physical track might have crossed the outline twice. For a smooth clearance curve on a time interval of half-width $w$, a sufficient exclusion test would be $|C(t_{\mathrm{mid}})|>w\sup|\dot C|$, with additional margin for uncertainty in the midpoint value. This follows by bounding the change from the midpoint to either end. The grid alone supplies no such derivative bound.
+Equal signs at successive samples establish the state of the straight line joining them. Can a ridge still interrupt the view? For example, $C(t)=320t^2-0.10$ in metres with $t$ in seconds gives the same positive clearance at $t=\pm0.025$ s. Between those samples the star is hidden for $2\sqrt{0.10/320}=0.0354$ s. An endpoint difference alone gives no warning.
 
-On an interval of length $h$ with $|C''|\leq K$, linear interpolation errs by at most $Kh^2/8$, from the maximum of $(t-t_i)(t_{i+1}-t)/2$. Dividing the step by 16 reduces this bound by a factor of 256. Limbward does this once wherever the smaller endpoint distance from zero is at most the absolute change in clearance across the step. That includes all sign changes and some close approaches. A switch between ridges can violate the curvature assumption.
+**Excluding a crossing.** Suppose clearance can change by at most $V$ metres per second, including across switches between ridges. At any time inside a step of duration $h$, the distances in time to the two endpoints add to $h$. Applying the rate bound from both ends and averaging gives
 
-Two checks answer different questions. At each interpolated contact UTC, the solver evaluates the skyline again and records ray minus skyline in metres as `contact_clearance`. This tests the location of that crossing. To include unmatched intervals, let $F$ and $G$ be the times hidden with and without refinement on the same window. The field sheet reports the duration of $(F\setminus G)\cup(G\setminus F)$ and its longest continuous stretch. A vanishingly short dip contributes a vanishingly short disagreement. A feature between samples can escape both checks.
+$$
+\bar C-e_s-Vh/2\ \le C(t)\le\ \bar C+Vh/2,
+$$
+
+where $\bar C$ is the mean of the computed endpoint clearances. The skyline search can underestimate height by up to $e_s$, so computed clearance can err high. If this interval excludes zero, the state is settled. Otherwise the solver bisects until the temporal contribution $Vh/2$ fits its allowance. Indeed at fraction $f$ of the step, linear interpolation weights the endpoint errors by $1-f$ and $f$. The time contribution is at most $2f(1-f)Vh\le Vh/2$. This argument also covers corners. It bounds clearance error near zero even when a short excursion remains undetected.
+
+**Obtaining the rate.** Write $a(t)$ and $b(t)$ for the body-fixed radial and starward axes. At fixed depth angle $\beta$, the terrain direction $a\cos\beta+b\sin\beta$ moves no faster than $|\dot a|+|\dot b|$. If the surface height changes by at most $G$ metres per radian, projection by $\cos\beta$ and maximization over depth preserve that bound. The [station solver](../limbward/station_prediction.py) therefore needs a rate at least as large as
+
+$$
+\sup|\dot\rho|+G\sup\left(|\dot a|+|\dot b|\right).
+$$
+
+The [terrain model](../limbward/terrain.py) bounds each bilinear derivative by the steepest adjacent node difference in that coordinate. For a polar crop it applies the largest inverse stereographic scale across the crop. For a global grid it bounds the slopes by latitude strip, including the longitude seam and the taper to each pole. The meridian normal limits the latitudes reachable on its great circle. The search includes the additional angular sweep to the nearest sample.
+
+The motion estimate is **conditional**. For a vector with acceleration bounded by $A$, its derivative differs from the step secant by at most $Ah/2$, by averaging the derivative differences along the step. We assume 10 m/s² separately for radius and for the sum of axis accelerations scaled by the outer lunar radius. For scale, even uniform transverse motion at 2 km/s around a 1,737 km impact radius gives a curvature term $v^2/\rho$ of 2.3 m/s². This allowance is an engineering assumption for smooth graze tracks. The solver records the resulting rate in metres per second as `sampling_comparison.rate_limit`. If adjacent clearances change faster than this rate permits even allowing for the skyline search tolerance, that interval needs further checks.
+
+**What the checks mean.** If the [refinement limit](../limbward/clearance.py) stops subdivision, `sampling_comparison.unresolved` records the duration still unresolved in seconds. The solver independently evaluates clearance at interpolated contact UTCs and inserts failed checks as new samples for a bounded number of retries. The final signed residuals in `contact_clearance` measure agreement with the computed skyline. A small residual alone says nothing about crossings elsewhere in the window.
+
+The separate grid comparison measures how much refinement changed the result. For hidden times $F$ and $G$ before and after refinement, the duration of $(F\setminus G)\cup(G\setminus F)$ includes unmatched intervals. A vanishingly short dip contributes a vanishingly short disagreement.
 
 ### What does a ten-centimetre budget cover?
 
-The target is 0.10 m of combined numerical displacement on the adopted surface. Allow 0.02 m for the ray and passage epoch, 0.03 m for the skyline search and 0.05 m for following the crossing in time. Add bounds on systematic errors directly. Only the skyline search has a general stopping bound here. In particular, a small residual at a sampled crossing cannot certify a whole window.
+The target is 0.10 m of **numerical displacement conditional on the adopted inputs and physical model**. At a smooth edge, dividing a radial clearance error by the length of its transverse gradient converts it to a normal displacement. The gradient has unit radial component, so the radial bound is conservative. Add the three allowances directly because their signs can coincide.
+
+| Calculation | Allowance | What limits the estimate |
+|---|---:|---|
+| Ray and passage epoch | 0.02 m | At barycentric speed below 32 km/s the centre light-time iteration contracts by at most $32/c$ with $c$ in km/s. Two updates from a 1.4 s lag leave less than 0.6 mm of centre displacement in exact arithmetic. Across 200 km of depth, frozen rotation contributes up to 3.4 mm under the speed assumption above. The solar midpoint and atmospheric integral add micrometres and submillimetres respectively. These checks cover individual terms. |
+| Skyline on the interpolated DEM | 0.03 m | One-sided search bound on covered cells. Where the ray lies within the search tolerance of a candidate skyline, a tighter search prevents millimetre changes in the attaining sample from imitating brief flashes. |
+| Clearance interpolation near a crossing | 0.05 m | Conditional on the rate bound and successful subdivision. Check unresolved time and the independent contact residuals. |
+
+The saved prediction records the allowances under `provenance.numerical_allowances`. A calculation can meet all three and still disagree with an observation. To decide what to improve, first convert each input error or omitted term to a displacement on the appropriate axis.
+
+| Physical input or approximation | Scale at the ray | Consequence |
+|---|---|---|
+| Aperture and Earth orientation | A metre of height projects to $\cos a$ metres. A UT1 error of 1 ms moves an equatorial station up to 0.465 m. | Use the actual survey, antenna offset, frame epoch and daily orientation uncertainties. At 5 mm/year an uncorrected 20-year displacement alone reaches 0.10 m. |
+| Stellar position and motion | $D\,\delta\theta$ gives 0.10 m at 0.054 mas at mean range, or 0.0054 mas/year accumulated over ten years. | Propagate the catalogue covariance. Component choice and unmeasured motion can introduce shared biases. |
+| Lunar centre, frame and relief | A centre error projects at most at full scale. A rotation of 12 mas moves a surface point about 0.10 m. Registration error along a slope changes height by slope times distance. | Use matching ephemeris and orientation frames. The pixel RMS describes only part of the terrain error. |
+| Air | For displacement $B$, a fractional column error $\delta P/P$ contributes $B\,\delta P/P$ at fixed profile. | A 10 m correction consumes 0.10 m per 1% pressure error. Passband and vertical structure remain separate physical assumptions. |
+| Reference systems and gravity | At station radius $R_E$, terms of order $R_E(v_E/c)^2$ can reach 0.06 m. A distant intervening mass at impact parameter $b$ contributes roughly $4GMD/(c^2b)$ near alignment. | Direct addition of the geocentric station vector and barycentric Earth position is approximate. The solver includes solar deflection. Unmodelled frame terms and close planetary alignments preclude a general absolute guarantee. [Reference systems](https://aa.usno.navy.mil/downloads/Circular_179.pdf) · [Light deflection](https://doi.org/10.1086/367593) |
+| Recording clock and exposure | A time offset $\delta t$ contributes $v_n\delta t$ at normal speed $v_n$. An exposure of length $E$ averages over $\lvert v_n\rvert E$. | Check timestamp convention and model the light curve before attributing a residual to geometry. |
 
 A 0.10 m normal displacement corresponds to 1 ms at 100 m/s normal speed. Near tangency that conversion fails. If the clearance error is bounded by $b$ throughout a window, the two states can differ only where $|C|\leq b$. For $C=k(t-t_0)^2/2$ with $k>0$, this interval lasts $2\sqrt{2b/k}$. Its duration remains meaningful when the perturbed curve has no crossing. For station placement, use the [ground projection](#from-the-shadow-plane-to-the-ground) instead. A 0.10 m transverse error along the projected stellar azimuth corresponds to 0.58 m on level ground at 10° altitude.
 
-These are computational scales conditional on the inputs. At mean lunar distance a stellar direction error of just 0.054 mas already shifts the ray by 0.10 m. Survey, terrain and astronomical errors require their own evidence.
+The field sheet compares terrain and stellar timing scales only over contacts where both are available. A finite displacement by one pixel-height RMS and a propagated stellar standard deviation have different meanings. Their medians identify which of those two effects matters more at that station. They cannot establish a combined confidence interval.
 
 ## How reliable is a contact time?
 

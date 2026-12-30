@@ -22,7 +22,7 @@ def axis_angle(radial, starward):
     return np.unwrap(np.arctan2(np.sum(radial * east, axis=1), radial[:, 2]))
 
 
-def skyline_radii(terrain, radial, directions, *, sides=False, depth_m=None):
+def skyline_radii(terrain, radial, directions, radius, *, sides=False, depth_m=None):
     """Projected skyline radii in metres, with optional attaining depths."""
     result = np.empty((len(radial), 2) if sides else len(radial))
     for start in range(0, len(result), 64):
@@ -31,6 +31,7 @@ def skyline_radii(terrain, radial, directions, *, sides=False, depth_m=None):
             radial[batch],
             directions[batch],
             sides=sides,
+            ray_radius=radius[batch],
             depth_m=None if depth_m is None else depth_m[batch],
         )
     return result
@@ -65,7 +66,9 @@ def sample_limb(terrain, track: RayTrack, *, sides=False, depth=None) -> LimbSam
     """
     radial, directions = depth_meridians(*track)
     radius = track.radius
-    skyline = skyline_radii(terrain, radial, directions, sides=sides, depth_m=depth)
+    skyline = skyline_radii(
+        terrain, radial, directions, radius, sides=sides, depth_m=depth
+    )
     if sides:
         radius = radius[:, None]
     return LimbSamples(radius, skyline, radial, directions)

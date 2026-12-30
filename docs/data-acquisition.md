@@ -77,6 +77,7 @@ First check that the calculations used the same telescope and time window. Then 
 | Which aperture and UTC? | Match an entry in `stations` by name to `prediction.stations`. Add the `dark` endpoints in seconds to `timeline_epoch`. A true `clipped` flag marks a window boundary. `epoch` is the approximate UTC used for the search. |
 | How was height set? | Check `height` and `height_source`. Find survey credits in the sample’s `source` or the shared `elevation_sources`. |
 | Which star? | Check `star` at its catalogue epoch (TCB Julian year for Gaia). `star.provenance.assumed` lists motion terms set to zero. Missing or nonpositive parallax gives a direction-only solution. Check propagation UTC in `prediction.provenance`. |
+| What did the numerical checks resolve? | Read the station’s `sampling_comparison` and `contact_clearance` against the [numerical allowances](graze_geometry.md#what-does-a-ten-centimetre-budget-cover). |
 | Which corrections? | Check `prediction.ray_model` and any `pressure_reading` scaling the atmospheric column. Interpret the [stellar, terrain and sampling terms](graze_geometry.md#how-reliable-is-a-contact-time) separately. |
 
 A saved aperture needs no fresh height lookup for timing. To repeat the height or obstruction check, keep the survey, geoid and any transformations. For a published path keep the original file to verify its digest and selected annual entry.

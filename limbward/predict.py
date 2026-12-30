@@ -308,7 +308,6 @@ def array_profile(array, stations, active, placement):
     """Project an already resolved array on the selected aperture or mean limb."""
     event, scan = array.event, array.scan
     terrain, star, pressure_scale = scan.terrain, scan.star, scan.pressure_scale
-    half_window = scan.half_window
     selected = stations[active] if active is not None else None
     transect, profile = (
         selected.profile() if selected else (array.mean_transect, array.mean_profile)
@@ -334,11 +333,7 @@ def array_profile(array, stations, active, placement):
     modes = selected.modes if selected else array.stellar_modes(site, centre)
     if modes is not None:
         cut["stellar_cut"] = stellar_cut(modes, shift)
-    columns = (
-        profile.time.searchsorted(scan.time_grid(fine=True)[:: scan.subdivisions])
-        if selected
-        else slice(None)
-    )
+    columns = profile.time.searchsorted(seconds) if selected else slice(None)
     receive = ephemeris_time(centre + seconds * u.s)
     distance_km = spice.clight() * (receive - transect.track.lunar_epochs)
     plane_km = np.sqrt(distance_km**2 - np.sum(transect.track.projected**2, axis=1))
@@ -390,7 +385,6 @@ def array_profile(array, stations, active, placement):
         "star": event["star"]["source"],
         "placement": placement
         or "Station timelines use the selected instrument coordinates and ellipsoidal heights.",
-        "station_step_seconds": 2 * half_window / (scan.intervals * scan.subdivisions),
         **ground_projection(array, stations.values(), transect, profile, selected),
     }
 

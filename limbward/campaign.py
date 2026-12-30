@@ -118,7 +118,11 @@ def measurement_record(measured: "StationMeasurements", shift):
     dips, gaps = curve.extrema
     record = {
         "window": [curve.time[0] + shift, curve.time[-1] + shift],
-        "sampling_comparison": sampling._asdict(),
+        "sampling_comparison": dict(
+            sampling._asdict(),
+            rate_limit=measured.rate_limit,
+            unresolved=measured.unresolved,
+        ),
         "contact_clearance": pairs(measured.contact_clearance),
         "dark": [[a + shift, b + shift] for a, b in curve.dark],
         "clipped": list(curve.clipped),

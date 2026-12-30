@@ -2,10 +2,37 @@ import unittest
 
 import numpy as np
 
-from limbward.clearance import Clearance
+from limbward.clearance import INTERPOLATION_TOLERANCE, Clearance, refine
 
 
 class ClearanceTests(unittest.TestCase):
+    def test_check_interpolated_crossing_even_when_scan_budget_exhausted(self):
+        time = np.array([0.0, 1.0])
+
+        def sample(t):
+            return t**2 - 0.25, t
+
+        curve, _, unresolved = refine(time, *sample(time), 2, sample, limit=0)
+        self.assertEqual(unresolved, 1)
+        roots = curve.endpoints[curve.contacts]
+        self.assertLess(abs(sample(roots)[0].item()), INTERPOLATION_TOLERANCE)
+
+    def test_equal_bright_endpoints_can_enclose_a_dip(self):
+        time = np.array([-0.025, 0.025])
+
+        def sample(t):
+            return 320 * t**2 - 0.1, t * 10
+
+        curve, depth, unresolved = refine(time, *sample(time), 16, sample)
+        self.assertEqual(unresolved, 0)
+        np.testing.assert_allclose(depth, 10 * curve.time)
+        np.testing.assert_allclose(
+            curve.endpoints, [-np.sqrt(0.1 / 320), np.sqrt(0.1 / 320)], atol=0.0005
+        )
+        self.assertLess(max(abs(sample(curve.endpoints)[0])), INTERPOLATION_TOLERANCE)
+        _, _, unresolved = refine(time, *sample(time), 16, sample, limit=0)
+        self.assertEqual(unresolved, 0.05)
+
     def test_refined_crossing_and_coverage(self):
         curve = Clearance([0, 0.5, 1, 2], [-1, 0, 3, 3])
         check = curve.compare_sampling([0, 1, 2])

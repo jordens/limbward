@@ -33,7 +33,7 @@ For two South Leigh recordings we can compare the historical GRAZPREP forecast w
 
 Limbward recovered both recorded sequences. GRAZPREP 4.03 missed a 5 s flash in 2017 and the 2020 forecast added a 2 s flash. The [Tunstall recording](tunstall.md) allows a different comparison. Its whole-second timings resolve a 10 s shortfall in the duration predicted by Occult, but barely resolve the roughly 1 s shortfall in the Limbward replay.
 
-Can we attribute the South Leigh differences to terrain? In the [2017 scoring window](observations.md#south-leigh), the archived forecast disagreed with the recording for 30.373 s. In Limbward, switching from the global to the fine grid reduced disagreement from 11.662 s to 0.486 s. The grid explains a substantial difference within one program. The stellar solution used for the forecast is unknown, so the comparison between programs cannot isolate the cause.
+Can we attribute the South Leigh differences to terrain? In the [2017 scoring window](observations.md#south-leigh), the archived forecast disagreed with the recording for 30.373 s. In Limbward, switching from the global to the fine grid reduced disagreement from 11.661 s to 0.486 s. The grid explains a substantial difference within one program. The stellar solution used for the forecast is unknown, so the comparison between programs cannot isolate the cause.
 
 The recordings support using the fine grid for station planning and checking short features individually. Contacts in a single graze share a stellar position and much of the same terrain. Even dozens of close matches in one graze cannot establish a timing allowance for the next one.
 

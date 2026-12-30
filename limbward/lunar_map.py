@@ -106,7 +106,7 @@ def project_limb(passage, basis, clock_offset):
             0,
             half_window,
             ticks,
-            crest_times[:: scan.subdivisions],
+            scan.display_times,
             midpoints,
             np.ravel(edges),
             [t for _, t in contacts],

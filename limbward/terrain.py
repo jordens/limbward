@@ -1,5 +1,6 @@
 """Radial limb of native LOLA elevation cells at a specified limb angle."""
 
+from functools import cached_property
 from pathlib import Path
 from typing import ClassVar
 
@@ -7,10 +8,9 @@ import numpy as np
 import rasterio
 from scipy.ndimage import map_coordinates
 
+from .clearance import SKYLINE_TOLERANCE
 from .fetch import digest
 from .geometry import REFERENCE_KM
-
-SKYLINE_TOLERANCE = 0.03  # metres on the interpolated surface
 
 POLAR_SOURCES = {
     -1: "https://pgda.gsfc.nasa.gov/data/LOLA_20mpp/LDEM_60S_60MPP_ADJ.TIF",
@@ -89,7 +89,7 @@ class LolaTerrain:
                 f"The lunar terrain ({', '.join(self.checksums)}) differs from the saved plan."
             )
 
-    def radii(self, radial, starward, *, sides=False, depth_m=None):
+    def radii(self, radial, starward, *, sides=False, depth_m=None, ray_radius=None):
         """Bound the maximum projected radius and optionally record its signed depth."""
         best = self.patch(radial)[0]
         owner, lo, hi, speed = self.patch_intervals(radial, starward, best, sides)
@@ -115,7 +115,15 @@ class LolaTerrain:
                 np.minimum.at(depth, index[wins], radii[wins] * np.sin(mid[wins]))
             upper = np.minimum(high, radii + slope * speed[owner] * (hi - lo) / 2)
             nearest = np.minimum(abs(lo), abs(hi))
-            contenders = upper * np.cos(nearest) > best[index] + SKYLINE_TOLERANCE
+            upper *= np.cos(nearest)
+            contenders = upper > best[index] + SKYLINE_TOLERANCE
+            if ray_radius is not None:
+                # Changes in the winning subdivision must not toggle visibility
+                # at millimetre clearances. Resolve only the near-ray band.
+                near = (upper >= ray_radius[owner] - SKYLINE_TOLERANCE) & (
+                    best[index] <= ray_radius[owner] + SKYLINE_TOLERANCE
+                )
+                contenders |= near & (upper > best[index] + 0.0001)
             if not np.any(contenders):
                 break
             lo, mid, hi = lo[contenders], mid[contenders], hi[contenders]
@@ -208,6 +216,24 @@ class PolarLola(LolaTerrain):
             for edges in (self.x_edges, self.y_edges)
         ]
 
+    @cached_property
+    def angular_slope(self):
+        """Maximum height change per radian over the stereographic crop."""
+        dx = dy = 0.0
+        for start in range(0, len(self.height) - 1, 128):
+            block = self.height[start : start + 129].astype(float)
+            dx = max(dx, np.nanmax(abs(np.diff(block, axis=1)), initial=0))
+            dy = max(dy, np.nanmax(abs(np.diff(block, axis=0)), initial=0))
+        scale = 1 + max(abs(self.x_edges)) ** 2 + max(abs(self.y_edges)) ** 2
+        return (
+            self.reference
+            * scale
+            * np.hypot(dx / self.transform.a, dy / self.transform.e)
+        )
+
+    def slope_bound(self, radial, starward, sweep):
+        return self.angular_slope
+
     def pixel_coordinates(self, points):
         t = self.transform
         denominator = 1 + self.pole * points[..., 2]
@@ -217,10 +243,10 @@ class PolarLola(LolaTerrain):
         ) / t.e - 0.5
         return y, x
 
-    def crest_errors(self, radial, ray):
+    def crest_errors(self, radial, ray, ray_radius):
         """Native-cell radial height error (m) and projection at each attaining crest."""
         depth = np.empty(len(radial))
-        rho = self.radii(radial, ray, depth_m=depth)
+        rho = self.radii(radial, ray, depth_m=depth, ray_radius=ray_radius)
         radius = np.hypot(rho, depth)
         q = (rho[:, None] * radial + depth[:, None] * ray) / radius[:, None]
         xy = 2 * self.reference * polar_coordinates(q, self.pole)
@@ -401,6 +427,32 @@ class CylindricalLola(LolaTerrain):
         high = self.offset + self.scale * float(self.samples.max())
         self.band = np.arccos(low / high)
         self.outer_radius = high
+
+    @cached_property
+    def angular_slopes(self):
+        """Bound each latitude strip, including the seam and the two polar caps."""
+        rows = self.samples.astype(np.int32)
+        dx = np.max(abs(np.diff(rows, axis=1, append=rows[:, :1])), axis=1)
+        dx = np.maximum(np.r_[0, dx], np.r_[dx, 0])
+        dy = np.r_[
+            max(abs(rows[0] - self.poles[0])),
+            np.max(abs(np.diff(rows, axis=0)), axis=1),
+            max(abs(rows[-1] - self.poles[1])),
+        ]
+        sine = np.sin(self.colatitudes)
+        metric = np.maximum(sine[1], np.minimum(sine[:-1], sine[1:]))
+        return self.scale * np.hypot(
+            dx / (self.pitch * metric), dy / np.diff(self.colatitudes)
+        )
+
+    def slope_bound(self, radial, starward, sweep):
+        # A great circle stays at least asin(|normal_z|) from either pole.
+        latitude = np.arcsin(np.clip(radial[:, 2], -1, 1))
+        limit = np.arccos(np.clip(abs(np.cross(radial, starward)[:, 2]), 0, 1))
+        low = np.maximum(-limit, latitude - self.band).min() - sweep
+        high = np.minimum(limit, latitude + self.band).max() + sweep
+        edges = np.pi / 2 - self.colatitudes
+        return self.angular_slopes[(edges[:-1] >= low) & (edges[1:] <= high)].max()
 
     def patch(self, points):
         """Radius, upper radius and slope in metres per unit-sphere radian."""

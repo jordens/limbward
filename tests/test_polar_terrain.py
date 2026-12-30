@@ -56,6 +56,11 @@ class PolarLimb(unittest.TestCase):
             atol=0.03,
         )
         depth = np.empty(2)
+        # A millimetre either side of the known crest must give opposite signs,
+        # even though the ordinary skyline tolerance spans both rays.
+        rays = expected + np.array([-0.001, 0.001])
+        skyline = terrain.radii(radials, directions, ray_radius=rays)
+        np.testing.assert_array_equal(rays < skyline, [True, False])
         np.testing.assert_allclose(
             terrain.radii(radials, directions, depth_m=depth),
             expected,

@@ -14,6 +14,7 @@ import rasterio
 import spiceypy as spice
 from astropy.utils import iers
 
+from .clearance import INTERPOLATION_TOLERANCE, RAY_ALLOWANCE, SKYLINE_TOLERANCE
 from .fetch import FILES, KERNELS, verify_astronomy
 from .geometry import LUNAR_FRAME, RAY_MODEL, geodetic_coordinates
 from .identity import generator, revision
@@ -176,6 +177,11 @@ def prediction_provenance(terrain, astronomy, *, stellar_epoch_utc, used_height_
         "reference_files": sources,
         "stellar_propagation_epoch_utc": stellar_epoch_utc,
         "lunar_frame": LUNAR_FRAME,
+        "numerical_allowances": {
+            "ray": RAY_ALLOWANCE,
+            "skyline": SKYLINE_TOLERANCE,
+            "interpolation": INTERPOLATION_TOLERANCE,
+        },
     }
     if terrain.parent_url:
         result["lunar_dem_parent"] = terrain.parent_url
