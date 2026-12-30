@@ -202,10 +202,10 @@
   "prediction": {
     "ray_model": "moving-moon-solar-midpoint-air-v3",
     "provenance": {
-      "generator": "Limbward 0.1.0 (v0.1.0-6-g906add1-dirty) · © 2026 Limbward contributors · https://github.com/jordens/limbward",
-      "computed_utc": "2026-12-30T12:56:50+00:00",
+      "generator": "Limbward 0.1.0 (v0.1.0-7-g64a7ad7) · © 2026 Limbward contributors · https://github.com/jordens/limbward",
+      "computed_utc": "2026-12-30T12:59:06+00:00",
       "software": {
-        "limbward_revision": "v0.1.0-6-g906add1-dirty",
+        "limbward_revision": "v0.1.0-7-g64a7ad7",
         "python": "3.14.8",
         "cspice": "CSPICE_N0067",
         "gdal": "3.12.2",
