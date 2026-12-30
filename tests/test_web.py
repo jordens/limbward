@@ -101,6 +101,23 @@ class DesktopRequests(unittest.TestCase):
                     html.count("<tbody data-station="), len(project["stations"])
                 )
 
+    def test_moved_aperture_cannot_reuse_issued_contacts(self):
+        project = json.loads((ROOT / "events/berlin.project.json").read_bytes())
+        project["stations"][0]["latitude"] += 0.01
+        plan = json.dumps(project)
+        with TemporaryDirectory() as directory:
+            session = SimpleNamespace(data_directory=Path(directory))
+            client = create_app(session, [], None, None, ROOT).test_client()
+            for url, data in (
+                ("/plan?import", {"file": (BytesIO(plan.encode()), "moved.json")}),
+                ("/plan", {"plan": plan, "station": "A", "recalculate": ""}),
+            ):
+                response = client.post(
+                    url, data=data, base_url=LOCAL, headers={"Origin": LOCAL}
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("inputs differ", response.get_data(as_text=True))
+
     def test_only_the_supplied_file_is_served_for_download(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "sample.json"
@@ -136,6 +153,9 @@ class DesktopRequests(unittest.TestCase):
     def test_stellar_copy_uses_chosen_counterpart_and_keeps_array(self):
         project = {
             "title": "Target",
+            "epoch": "2026-01-01",
+            "timeline_epoch": "2026-01-01",
+            "reference": {},
             "star": {"source": "Gaia DR3 41 (Target)", "identifiers": ["Target"]},
             "stations": [{"name": "B", "height": 73.1}],
             "active_station": "B",
@@ -272,7 +292,14 @@ class DesktopRequests(unittest.TestCase):
             self.assertEqual(edited.status_code, 200)
             self.assertEqual(update.call_args.args, (event,))
         with patch("limbward.web.open_event", return_value="scouting") as opened:
-            plan = '{"title":"' + "x" * 510_000 + '"}'
+            plan = json.dumps(
+                {
+                    "title": "x" * 510_000,
+                    "epoch": "2026-01-01",
+                    "reference": {},
+                    "star": {},
+                }
+            )
             rescout = client.post(
                 "/plan?scout",
                 base_url=LOCAL,

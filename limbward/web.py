@@ -386,7 +386,8 @@ def scout(event, *, model=None, error=""):
 
 
 def render_editor(campaign, baseline=None):
-    if baseline and "prediction" in baseline:
+    issued = baseline.get("prediction") if baseline else None
+    if issued and issued.get("provenance", {}).get("replay_sha256"):
         name = campaign["active_station"]
         aperture = next(s for s in campaign["stations"] if s["name"] == name)
         if any(
@@ -394,7 +395,7 @@ def render_editor(campaign, baseline=None):
             and geodetic_coordinates(s) == geodetic_coordinates(aperture)
             for s in baseline["stations"]
         ):
-            campaign["previous_scan"] = baseline["prediction"]["stations"][name]
+            campaign["previous_scan"] = issued["stations"][name]
     bench = workbench()
     directory = bench.session.data_directory
     return render_report(
@@ -618,7 +619,7 @@ def stellar_solution():
 def plan():
     if "stellar" in request.args:
         with project_input():
-            baseline = json.loads(request.form["plan"])
+            baseline = read_project(request.form["plan"])
             event = editable_project(baseline)
             old = event["star"]
             star = gaia_star(request.form["designation"])
@@ -678,7 +679,7 @@ def edit():
     form = request.form
     g.edited = "edited" in form
     with project_input():
-        event = json.loads(form["plan"])
+        event = read_project(form["plan"])
         if bench.desktop and "desktop" in form:
             g.binding = json.loads(form["desktop"])
             if not isinstance(g.binding, dict):

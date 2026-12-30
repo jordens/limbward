@@ -157,13 +157,8 @@ def bind_prediction(campaign, event, terrain):
     return inputs
 
 
-def verify_replay(event, issued):
-    """Check inputs shared by station views, numerical replay and reduction."""
-    model = issued.get("ray_model")
-    if model != RAY_MODEL:
-        raise ValueError(
-            f"Cannot replay issued ray model {model!r}. Open the project and choose Recalculate."
-        )
+def verify_inputs(event, issued):
+    """Check the issued inputs without requiring local data or a matching solver."""
     provenance = issued.get("provenance", {})
     binding = provenance.get("replay_sha256")
     if not binding or not provenance.get("orientation"):
@@ -179,15 +174,26 @@ def verify_replay(event, issued):
         event,
         event["stations"],
         event["timeline_epoch"],
-        model,
+        issued.get("ray_model"),
         provenance["orientation"],
     ):
         raise ValueError(
             "The project inputs differ from the issued prediction. "
             "Use Download project on the original field sheet for the issued inputs."
         )
-    verify_timeline(event["timeline_epoch"], issued)
     return provenance["orientation"]
+
+
+def verify_replay(event, issued):
+    """Check inputs shared by station views, numerical replay and reduction."""
+    model = issued.get("ray_model")
+    if model != RAY_MODEL:
+        raise ValueError(
+            f"Cannot replay issued ray model {model!r}. Open the project and choose Recalculate."
+        )
+    orientation = verify_inputs(event, issued)
+    verify_timeline(event["timeline_epoch"], issued)
+    return orientation
 
 
 @contextmanager

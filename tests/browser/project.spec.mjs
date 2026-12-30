@@ -666,7 +666,6 @@ test("a failed recalculation keeps the selected station and original download", 
 }) => {
   const bytes = await readFile("events/berlin.project.json");
   const project = JSON.parse(bytes);
-  project.astronomy_sha256["finals2000A.all"] = "previous edition";
   project.terrain = "missing-survey.tif";
   await page.goto("/");
   await page
