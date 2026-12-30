@@ -93,7 +93,7 @@ The three telescopes in graze 2023/13 test whether good agreement in duration im
 
 On the 60 m grid, 27 of 41 eligible contacts paired with a mean absolute error of 0.056 s. Only four of 14 flashes had both ends reproduced. Almost all the disagreement was **missed darkness** (1.956 s of 1.960 s). The calculation stayed bright through nearly all of the ten remaining flashes, merging them across brief recorded disappearances.
 
-Could timing tolerances explain the missing darkness? After trimming the endpoints, 1.44 s of missed darkness remained in 198.70 s. Three dark interiors stayed bright throughout in the model. Halving the maximum step from 50 to 25 ms with `--subdivisions 10` preserved all pair and flash counts and changed total disagreement by less than 1 ms. Neither check removes the discrepancy.
+Could timing tolerances explain the missing darkness? After trimming the endpoints, 1.44 s of missed darkness remained in 198.70 s. Three dark interiors stayed bright throughout in the model. Halving the maximum step from 50 to 25 ms with `--station-step 0.025` preserved all pair and flash counts and changed total disagreement by less than 1 ms. Neither check removes the discrepancy.
 
 ### XZ 13749, Hannut, 25 October 2024
 

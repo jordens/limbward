@@ -11,11 +11,11 @@ import numpy as np
 import rasterio
 import spiceypy as spice
 from astropy.coordinates import Angle
-from astropy.time import Time
 from astropy.utils import iers
 from scipy.ndimage import map_coordinates
 from sequence import Recording
 
+from limbward.campaign import sampling_settings
 from limbward.fetch import (
     KERNELS,
     astronomy_inputs,
@@ -113,7 +113,7 @@ def instruments(target, geoid, archive):
                     "latitude": lat,
                     "height": float(row["Alt"]) + float(correction),
                 },
-                rows,
+                Recording(rows),
             )
 
 
@@ -157,12 +157,11 @@ def interpolation_differences(terrain, limb):
 
 def replay(target, args):
     catalogue = STARS[target]
-    stations = list(
+    records = list(
         instruments(target, args.geoid, args.data / "Latest_Observations.zip")
     )
-    epoch = Time(stations[0][1][0]["Obs"])
+    epoch = records[0][1].times[0]
     star = propagated_star(catalogue, epoch)
-    records = [(site, Recording(rows)) for site, rows in stations]
     name = args.terrain
     if not name:
         windows = [
@@ -184,10 +183,10 @@ def replay(target, args):
     interior_counts = np.zeros(2, dtype=int)
     association = defaultdict(lambda: np.zeros(2, dtype=int))
     for site, recording in records:
-        half = recording.half
-        scan = ContactScan(
-            terrain, star, half, int(np.ceil(2 * half / 0.25)), args.subdivisions
+        settings = sampling_settings(
+            {}, half_window=recording.half, station_step=args.station_step
         )
+        scan = ContactScan.from_sampling(terrain, star, settings)
         passage = scan.timeline(site, recording.centre.isot)
         timeline = passage.curve
         if remaining := passage.sampling["unresolved"]:
@@ -220,16 +219,6 @@ def replay(target, args):
             )
             if ties:
                 print("Pairs in equal-cost alternatives at one second:", ties)
-            for i in sorted(links["legacy"].keys() | links["edit1"].keys()):
-                old, new = links["legacy"].get(i), links["edit1"].get(i)
-                if old != new:
-                    print(
-                        "Record",
-                        recording.rows[i]["recno"],
-                        "prediction index (legacy, edit):",
-                        old,
-                        new,
-                    )
         errors.extend(
             recording.offset[i] - predicted[j] for i, j in links["ordered"].items()
         )
@@ -276,7 +265,9 @@ if __name__ == "__main__":
         "--geoid", type=Path, default=Path("/usr/share/proj/egm96_15.gtx")
     )
     parser.add_argument("--terrain", help="override automatic lunar terrain")
-    parser.add_argument("--subdivisions", type=int, default=5)
+    parser.add_argument(
+        "--station-step", type=float, help="maximum sampling step in seconds"
+    )
     parser.add_argument(
         "--audit", action="store_true", help="compare sequence scoring rules"
     )

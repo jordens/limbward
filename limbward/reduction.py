@@ -3,7 +3,7 @@
 import argparse
 import csv
 import warnings
-from itertools import groupby
+from itertools import groupby, pairwise
 from pathlib import Path
 from shutil import copyfile, rmtree
 
@@ -95,6 +95,7 @@ def matched_groups(rows, stations, issued, epoch, gate):
             raise ValueError("Specify D or R for each adopted contact.")
         pairs = match_contacts(obs, kinds, times, phases, gate)
         for i, r in enumerate(records):
+            r.pop("disagreement_to_next_s", None)
             r["adopted_kind"] = kinds[i]
             r["pairing_gate"] = gate
             r["calculated_utc"] = (
@@ -117,12 +118,33 @@ def matched_groups(rows, stations, issued, epoch, gate):
         yield dict(stations[name], epoch=epoch.isot, records=[record]), records
 
 
-def reduce_contacts(project, rows, directory, gate):
+def hidden_duration(dark, start, end):
+    """Seconds of predicted darkness inside one known recording interval."""
+    return sum(max(0.0, min(end, b) - max(start, a)) for a, b in dark)
+
+
+def score_recording(records, times, dark):
+    """Attach disagreement to each opening contact of a complete sequence."""
+    for (row, next_row), (start, end) in zip(
+        pairwise(records), pairwise(times), strict=True
+    ):
+        if row["adopted_kind"] == next_row["adopted_kind"] or end <= start:
+            raise ValueError(
+                "Continuous recordings need alternating D/R contacts at distinct times. Omit --continuous for incomplete sequences."
+            )
+        hidden = hidden_duration(dark, start, end)
+        row["disagreement_to_next_s"] = (
+            end - start - hidden if row["adopted_kind"] == "D" else hidden
+        )
+
+
+def reduce_contacts(project, rows, directory, gate, *, continuous=False):
     """Return sampled profiles and the input rows annotated in place.
 
     Match each station and observer separately against issued contacts within
     `gate` seconds. An unmatched row keeps its clearance and has no timing
-    residual. A time outside the station's prediction window raises ValueError.
+    residual. Only score intervals between contacts when the caller confirms
+    continuous coverage. A time outside the station's prediction window raises ValueError.
     """
     event = editable_project(project)
     issued = project["prediction"]
@@ -148,6 +170,12 @@ def reduce_contacts(project, rows, directory, gate):
         pressure = pressure_ratio(event)
         profiles, contacts = [], []
         for site, records in groups:
+            if continuous:
+                score_recording(
+                    records,
+                    site["records"][0]["observed_s"],
+                    issued["stations"][site["name"]]["dark"],
+                )
             angle = profiles[0]["angle_deg"][0] if profiles else None
             profile = observed_profile(site, star, terrain, step, pressure, angle)
             profiles.append(profile)
@@ -183,6 +211,11 @@ def main(argv=None):
         default=1.0,
         help="maximum pairing distance in seconds (default 1)",
     )
+    parser.add_argument(
+        "--continuous",
+        action="store_true",
+        help="score state disagreement between contacts in complete, uninterrupted recordings",
+    )
     parser.add_argument("--data", type=Path, default=default_data_directory())
     args = parser.parse_args(argv)
     table, plot = (
@@ -200,7 +233,9 @@ def main(argv=None):
                 else csv.DictReader(stream)
             )
         project = read_project(args.project.read_bytes())
-        profiles, rows = reduce_contacts(project, rows, args.data, args.gate)
+        profiles, rows = reduce_contacts(
+            project, rows, args.data, args.gate, continuous=args.continuous
+        )
     except TerrainUnavailable as error:
         parser.error(
             f"{error} Use --data with the directory containing the issued terrain "
@@ -225,6 +260,8 @@ def main(argv=None):
         "clearance_low_m",
         "clearance_high_m",
     )
+    if args.continuous:
+        fields += ("disagreement_to_next_s",)
     stage = args.output.parent / ("." + args.output.name + ".reduction-pending")
     try:
         stage.mkdir()

@@ -12,6 +12,7 @@ from astropy import units as u
 from astropy.time import Time
 from astropy.utils import iers
 
+from limbward.campaign import sampling_settings
 from limbward.clearance import INTERPOLATION_TOLERANCE
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.geometry import location, propagated_star, shadow_track
@@ -25,7 +26,9 @@ DATA = default_data_directory()
 HERE = Path(__file__).parent
 
 
-def scan_event(event, centre, half):
+def scan_event(event, centre, half=None):
+    settings = sampling_settings(event, half_window=half)
+    half = settings["half_window"]
     star = propagated_star(event["star"], Time(event["epoch"]))
     windows = [
         (location(site), centre - half * u.s, centre + half * u.s)
@@ -36,7 +39,7 @@ def scan_event(event, centre, half):
         raise SystemExit(
             "Prepare the event's polar terrain with limbward.fetch --event."
         )
-    return ContactScan(load_terrain(DATA / name), star, half, int(4 * half), 5)
+    return ContactScan.from_sampling(load_terrain(DATA / name), star, settings)
 
 
 def compare(scan, site, centre, observed, kinds):
@@ -77,7 +80,7 @@ def south_leigh():
         utc = [epoch.isot[:10] + "T" + r["observed_utc"] for r in rows]
         observed = (Time(utc) - epoch).sec
         times, pairs = compare(
-            scan_event(event, epoch, 130),
+            scan_event(event, epoch, np.ceil(abs(observed).max() + 1)),
             event["stations"][0],
             epoch,
             observed,
@@ -103,7 +106,7 @@ def south_leigh():
 def paint_rock():
     event = json.loads((HERE / "paint-rock-2024.json").read_text())
     epoch = Time(event["epoch"])
-    scan = scan_event(event, epoch, 115)
+    scan = scan_event(event, epoch)
     for site, obs in zip(event["stations"], event["observations"], strict=True):
         record = obs["records"][0]
         if (

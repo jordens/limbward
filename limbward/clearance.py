@@ -224,13 +224,8 @@ class Clearance:
         # transitions leave it unchanged, including at the two clipping limits.
         edges = np.setxor1d(self.endpoints, coarse.endpoints, assume_unique=True)
         durations = edges[1::2] - edges[::2]
-        shift = None
-        if self.contacts and len(self.dark) == len(coarse.dark):
-            delta = self.endpoints[self.contacts] - coarse.endpoints[coarse.contacts]
-            shift = float(np.max(abs(delta)))
         return {
             "step": coarse.time[1] - coarse.time[0],
             "disagreement": durations.sum(),
             "longest": durations.max(initial=0.0),
-            "max_contact_shift": shift,
         }

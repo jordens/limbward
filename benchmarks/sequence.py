@@ -6,7 +6,7 @@ import numpy as np
 from astropy import units as u
 from astropy.time import Time
 
-from limbward.reduction import match_contacts
+from limbward.reduction import hidden_duration, match_contacts
 
 
 def edit_pairs(times, kinds, predicted, phases, scale, forbidden=None):
@@ -78,9 +78,7 @@ class Recording:
             for trimmed, (start, end) in enumerate(((left, right), interior)):
                 if end <= start:
                     continue
-                covered = np.maximum(
-                    0, np.minimum(end, dark[:, 1]) - np.maximum(start, dark[:, 0])
-                ).sum()
+                covered = hidden_duration(dark, start, end)
                 durations[trimmed, 0] += end - start
                 if self.kinds[i] == "R":
                     durations[trimmed, 2] += covered
@@ -97,7 +95,6 @@ class Recording:
         """Pair row and prediction indices inside uninterrupted recording segments."""
         links = {"ordered": {}}
         if audit:
-            links["legacy"] = self.reciprocal_pairs(predicted, phases)
             links.update((f"edit{s}", {}) for s in (0.5, 1, 2))
         ties = 0
         breaks = [-np.inf, *self.offset[~self.eligible], np.inf]
@@ -123,25 +120,6 @@ class Recording:
                             for pair in pairs.items()
                         )
         return links, ties
-
-    def reciprocal_pairs(self, predicted, phases):
-        """Historical audit: every D/R competes before applying the quality cut."""
-        if not len(predicted):
-            return {}
-        ii = self.contacts
-        distance = np.where(
-            self.kinds[ii, None] == phases,
-            abs(self.offset[ii, None] - predicted),
-            np.inf,
-        )
-        j = distance.argmin(axis=1)
-        i = np.arange(len(ii))
-        keep = (
-            self.eligible[ii]
-            & (distance[i, j] <= 1)
-            & (distance.argmin(axis=0)[j] == i)
-        )
-        return dict(zip(ii[keep], j[keep], strict=True))
 
     def pair_counts(self, pairs):
         complete = sum(

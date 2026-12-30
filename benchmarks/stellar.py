@@ -9,7 +9,6 @@ import spiceypy as spice
 from astropy.time import Time
 from astropy.utils import iers
 from japan import STARS, instruments
-from sequence import Recording
 
 from limbward.astrometry import CatalogueErrors
 from limbward.campaign import sampling_settings
@@ -67,8 +66,5 @@ if __name__ == "__main__":
             stations = list(
                 instruments(target, args.geoid, args.data / "Latest_Observations.zip")
             )
-            windows = []
-            for site, rows in stations:
-                recording = Recording(rows)
-                windows.append((site, recording.centre, recording.half))
-            report(target, catalogue, Time(stations[0][1][0]["Obs"]), windows)
+            windows = [(site, r.centre, r.half) for site, r in stations]
+            report(target, catalogue, stations[0][1].times[0], windows)

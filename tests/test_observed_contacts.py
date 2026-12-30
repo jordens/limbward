@@ -16,12 +16,21 @@ from limbward.batch import main as issue
 from limbward.comparison import comparison_axes
 from limbward.fetch import KERNELS, default_data_directory
 from limbward.reduction import main as reduce_cli
-from limbward.reduction import match_contacts, reduce_contacts
+from limbward.reduction import match_contacts, reduce_contacts, score_recording
 
 DATA = default_data_directory()
 
 
 class ContactMatching(unittest.TestCase):
+    def test_complete_recording_scores_unpaired_flash_and_rejects_gaps(self):
+        rows = [{"adopted_kind": k} for k in "DRD"]
+        score_recording(rows, [1, 4, 6], [[0, 2], [2.25, 4.5]])
+        self.assertEqual(rows[0]["disagreement_to_next_s"], 0.25)
+        self.assertEqual(rows[1]["disagreement_to_next_s"], 0.5)
+        self.assertNotIn("disagreement_to_next_s", rows[-1])
+        with self.assertRaises(ValueError):
+            score_recording(rows[::2], [1, 6], [])
+
     def test_reduction_clock_floors_before_midnight(self):
         profile = {
             "epoch": "2026-03-26T23:59:59.9998",

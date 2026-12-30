@@ -47,7 +47,6 @@ class ClearanceTests(unittest.TestCase):
     def test_refined_crossing_and_coverage(self):
         curve = Clearance([0, 0.5, 1, 2], [-1, 0, 3, 3])
         check = curve.compare_sampling([0, 1, 2])
-        self.assertEqual(check["max_contact_shift"], 0.25)
         self.assertEqual(check["disagreement"], 0.25)
         with self.assertRaisesRegex(ValueError, "window"):
             curve.compare_sampling([0, 1])
@@ -57,7 +56,6 @@ class ClearanceTests(unittest.TestCase):
         check = curve.compare_sampling(curve.time[::2])
         self.assertEqual(check["disagreement"], 2.5)
         self.assertEqual(check["longest"], 1.5)
-        self.assertIsNone(check["max_contact_shift"])
 
     def test_disagreement_tends_to_zero_at_tangency(self):
         for depth in (0, 0.001, 1):
@@ -85,7 +83,6 @@ class ClearanceTests(unittest.TestCase):
             curve = Clearance(time, np.array([-0.1, 0, -0.1]))
             self.assertEqual(curve.dark, ((origin, origin + 0.2),))
             self.assertFalse(curve.contacts)
-        self.assertIsNone(curve.compare_sampling(curve.time[::2])["max_contact_shift"])
 
     def test_two_sided_rate_at_sample(self):
         t = np.arange(-2, 3)
