@@ -163,6 +163,12 @@ def instrument_offset(event):
 
 
 def instrument_height(site, rasters, fallback, offset, directory=None):
+    """Keep an explicit ellipsoidal height or add the instrument offset to a sample.
+
+    Both heights and the offset are in metres. Callers moving a pin must
+    discard its old surface sample and drop any height that needs re-estimation.
+    Omitting the directory restricts estimates to saved or local survey data.
+    """
     if "height" in site:
         return site
     sample = site.get("mapped_surface") or ground_sample(site, rasters)

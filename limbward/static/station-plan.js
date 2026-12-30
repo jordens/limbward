@@ -28,6 +28,8 @@ export function projectState(event) {
   ];
 }
 
+// A manual aperture height follows the instrument. A surface estimate belongs
+// to one position, so omit it on a move to request a fresh estimate.
 export function editedAperture(site, latitude, longitude, height) {
   const moved = latitude !== site.latitude || longitude !== site.longitude;
   if (site.latitude != null && !moved && height === site.height) return null;
@@ -35,7 +37,6 @@ export function editedAperture(site, latitude, longitude, height) {
   if (moved) delete draft.mapped_surface;
   if (height !== site.height) draft.height_source = "manual";
   else if (moved && site.height_source !== "manual") {
-    // Let the planner resolve a new surface at the proposed coordinates.
     delete draft.height;
     delete draft.height_source;
   }

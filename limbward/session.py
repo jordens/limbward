@@ -59,7 +59,12 @@ def corridor_key(event, ray_model):
 
 
 class PlanningSession:
-    """Own open surveys, the active lunar DEM and forecasts across station edits."""
+    """Own surveys, lunar terrain and forecasts for serial use within a context.
+
+    Sessions share process-wide SPICE and IERS state. With an issued project
+    as `replay`, the first astronomy access installs its verified orientation
+    samples until context exit. Start a new session after replacing input files.
+    """
 
     def __init__(self, data_directory, *, replay=None):
         self.data_directory = Path(data_directory)

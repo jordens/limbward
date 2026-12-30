@@ -435,6 +435,11 @@ def project(key):
 
 
 def open_event(project):
+    """Show issued contacts even when the local data cannot reconstruct the view.
+
+    Inputs without a prediction open in Scout or trigger a station calculation.
+    Replacing an issued result with current data requires explicit recalculation.
+    """
     with project_input():
         event = editable_project(project)
     g.event = event

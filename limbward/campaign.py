@@ -60,7 +60,13 @@ def read_project(data):
 
 
 def editable_project(project, *, terrain=None):
-    """Drop the previous calculation and resolve shared elevation credits."""
+    """Return inputs for a new calculation, expanding shared elevation credits.
+
+    Dropping the prediction discards its astronomy provenance. The lunar
+    terrain hashes stay in force unless the caller overrides the terrain.
+    Nested data can be shared with the issued project, so replace changed
+    records instead of mutating them.
+    """
     if not isinstance(project, dict):
         raise TypeError("Expected a Limbward project.")
     event = project.copy()

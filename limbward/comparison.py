@@ -13,6 +13,13 @@ from .templating import aperture_height
 
 
 def comparison_axes(profiles):
+    """Return plot times (s), reference ray heights (m) and both axis labels.
+
+    Time starts at the whole UTC minute at or before the first observation.
+    A strictly monotone scan covering every station's angles supplies a common
+    clock and ray at matched angle. Otherwise each station uses its own
+    reception times and ray. Residuals use the original observation UTCs.
+    """
     angles = [np.asarray(p["angle_deg"]) for p in profiles]
     earliest = min(
         Time(p["epoch"]) + p["seconds"][min(r["indices"])] * u.s

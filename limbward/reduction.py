@@ -111,6 +111,12 @@ def matched_groups(rows, stations, issued, epoch, gate):
 
 
 def reduce_contacts(project, rows, directory, gate):
+    """Return sampled profiles and the input rows annotated in place.
+
+    Match each station and observer separately against issued contacts within
+    `gate` seconds. An unmatched row keeps its clearance and has no timing
+    residual. A time outside the station's prediction window raises ValueError.
+    """
     event = editable_project(project)
     issued = project["prediction"]
     with (

@@ -16,6 +16,12 @@ from .geometry import local_enu, target_pointing
 
 @lru_cache(maxsize=128)
 def sightline(coords, centre, half_window, star, surfaces):
+    """Sample the star's bearing at the centre and both ends of a time window.
+
+    The optional surface margin is the smallest star altitude minus obstacle
+    elevation angle (degrees) sampled 5–200 m from the aperture. Without a
+    covering raster only the pointing and map endpoint are available.
+    """
     site = EarthLocation.from_geodetic(*coords)
     epochs = Time(centre) + np.array([-half_window, 0, half_window]) * u.s
     sky = target_pointing(site, epochs, np.asarray(star))

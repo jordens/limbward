@@ -9,6 +9,13 @@ from .shadow import sample_limb
 
 
 def observed_profile(site, star, terrain, step, pressure_scale, reference_angle=None):
+    """Sample one aperture, returning None when no contact times are supplied.
+
+    All records index one time axis in seconds from the site's UTC epoch.
+    Include the observed instants and both limits of each timing tolerance so
+    the sampled clearance range uses the whole window. The optional reference
+    angle selects the turn of the unwrapped lunar axis angle in degrees.
+    """
     records = [r for r in site["records"] if r.get("dark") or r.get("observed_s")]
     if not records:
         return None

@@ -122,6 +122,13 @@ class DesktopProjects:
         }
 
     def save(self, event, binding):
+        """Return the binding for the next save, including the new content digest.
+
+        A key names a registered destination. Without a key, allocate a new
+        project even if the uploaded file had a familiar name. A version
+        authorizes replacement only while the file still matches that digest.
+        A first-save collision or a stale version raises ProjectChanged.
+        """
         validate_project(event)
         data = project_json(event)
         version = binding.get("version")
