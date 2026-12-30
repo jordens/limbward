@@ -6,13 +6,17 @@ Observers can use the [HTML field sheet](station-planner.md#read-a-field-sheet) 
 
 ## Choose an event
 
-A regional track helps you decide where to travel. Predicting contacts at a particular telescope requires the position and motion of the star you will actually record. For a double star, check which component the catalogue entry describes before placing stations.
+To plan an observation you need a star, an approximate time and a stretch of the graze path. A [regional calendar](station-planner.md#find-a-graze) supplies all three. If you have a published prediction or a star identifier, you can start there instead.
 
-| Starting point | Choice |
+A catalogue identifier selects a position and motion for the star. Different catalogues can put the same star on slightly different paths across the lunar edge. For a double star, check which component the entry describes. You can use **Compare stellar solution…** to see how another choice changes the contacts at the same apertures.
+
+| Starting point | How to enter it |
 |---|---|
-| Star and approximate UTC | Choose **New project**. Add coordinates for a local stretch or leave them blank for a worldwide search. Use ZC or XZ for the lunar catalogue. Bare Gaia IDs select DR3. Specify DR4 explicitly. |
-| SAO number | `SAO 138464` requests Gaia DR3 via SIMBAD. `XZ80Q SAO 138464` selects XZ80Q. Use **Compare stellar solution…** to test a different component at the same apertures. |
-| [Annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) or [Occult path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) | Open the text file and check the [stellar solution](https://github.com/jordens/limbward/blob/main/benchmarks/spica-2024.json). Limbward applies the station height correction, so skip Occult’s published correction. |
+| Star and approximate UTC | Choose **New project**. Enter coordinates to search a local stretch or leave them blank for a worldwide search. |
+| Lunar catalogue number | Prefix the number with `ZC` or `XZ` to select the corresponding entry in the XZ80Q catalogue. |
+| Gaia source identifier | A bare number selects Gaia Data Release 3 (DR3). Prefix a DR4 identifier with `Gaia DR4`. |
+| SAO number | `SAO 138464` looks up the Gaia DR3 position via SIMBAD. `XZ80Q SAO 138464` selects the lunar catalogue entry for the same star. |
+| [Annual table](https://occultations.org/publications/rasc/2026/nam26grz.htm) or [Occult path](https://occultations.org/publications/rasc/2024/20241127SpicaSlimit.txt) | Open the text file and check which star position it uses. See the [example stellar solution](https://github.com/jordens/limbward/blob/main/benchmarks/spica-2024.json). Limbward applies the station height correction, so skip Occult’s published correction. |
 
 To find events for a region from the command line, give the western, southern, eastern and northern bounds in degrees.
 
@@ -50,19 +54,23 @@ python -m limbward.predict benchmarks/paint-rock-2024.json build/paint-rock.proj
 
 ## Tracing an issued prediction
 
-Earth orientation forecasts can change between planning and observation, shifting the predicted path. To test what observers received, replay the project with its saved daily values and uncertainties. To assess the effect of updated inputs, choose **Recalculate** in the planner and save the new comparison separately.
+An Earth orientation forecast describes how the Earth is expected to turn between now and the graze. Later measurements can put the same telescope at a slightly different position relative to the star. Repeating a calculation with today's data can therefore give different contact times even if the telescope never moved.
 
-For a replay, give the issued project to the same prediction command. Either the full report or the project alone carries the issued inputs.
+To check the times sent to observers, start with the project from their sheet. **Download project** recovers it even if the organizer has since edited the original. To investigate what changed with newer inputs, use **Recalculate** in the planner and save that result separately.
+
+For a replay from the command line, pass the issued project or the full report to the prediction command. The example uses the report from the [batch calculation](#prepare-a-calculation).
 
 ```sh
 python -m limbward.predict build/paint-rock.json build/replay.project.json --project-only
 ```
 
-Replay and reduction verify the inputs against the saved hashes and use `prediction.provenance.orientation` for Earth orientation. Limbward can retrieve missing reference kernels and public lunar terrain crops while the original files remain available. Archive the [data directory](#file-placement-and-cleanup) with the project to cover offline use, custom rasters and provider updates. Point `--data` at that archive if the local files differ.
+Limbward uses the saved daily Earth orientation values and checks the astronomical and lunar terrain files against the hashes in the project. It can fetch missing public files while the original versions remain available. For offline replay or a local survey, archive the [data directory](#file-placement-and-cleanup) with the project and select that copy with `--data`.
 
-If the project lacks the issued inputs, try **Download project** on the original sheet. Without the saved orientation or matching files you can still inspect the issued contacts, but any calculation with replacement data tests a new prediction.
+You can still read the issued contacts if the original files are unavailable. A calculation with replacement data answers a different question about what you would predict with those inputs. Keep the issued times as the baseline for the recording.
 
-When two results differ, first compare the calculation UTC and software build in `prediction.provenance`. Then trace the inputs in the project JSON.
+### Investigate a difference between predictions
+
+First check that the calculations used the same telescope and time window. Then compare the software build, calculation date and saved Earth orientation in `prediction.provenance`. The `orientation` entry contains the values used for replay. Use the project JSON to trace the remaining differences.
 
 | Question | Evidence in the project |
 |---|---|
@@ -73,9 +81,13 @@ When two results differ, first compare the calculation UTC and software build in
 
 A saved aperture needs no fresh height lookup for timing. To repeat the height or obstruction check, keep the survey, geoid and any transformations. For a published path keep the original file to verify its digest and selected annual entry.
 
+The project also records how uncertainty in the star's position affects each contact. See [stellar uncertainties in a project](#stellar-uncertainties-in-a-project) to compare two timings.
+
 ## Compare a recording
 
 Reduction tests the issued prediction at the instants when the observer saw the star disappear (**D**) or reappear (**R**). Use the project or full report for the actual aperture. Each observation must fall inside that station’s prediction window.
+
+Before matching individual times, compare the two sequences. If the star stayed hidden through a predicted flash, both ends of that flash will be missing from the recording. Every later contact can still be correct. The reduction keeps two kinds of evidence so you can examine a discrepancy even when there is no corresponding prediction.
 
 Save one row per contact in a CSV file. Copy the station name exactly from the project and give the full date and time in UTC. If several observers shared a station, add an `observer` column to keep their sequences separate.
 
@@ -146,3 +158,11 @@ A point lookup tells you nothing about obstacles between the telescope and the s
 [Stellarium](https://github.com/Stellarium/stellarium-web-engine/blob/master/src/observer.h) receives ellipsoidal height. With local ground coverage, PeakFinder receives the offset above ground in whole metres. [KML](https://developers.google.com/kml/documentation/altitudemode) gives ellipsoidal height and source in the pin description and uses the available offset above the viewer’s terrain for placement.
 
 To preview the distant horizon in [Stellarium Desktop](https://stellarium.org/en_US/landscapes.html), choose **Export → Horizon for Stellarium** in [PeakFinder](https://www.peakfinder.com/). For a view of the star field, pause [Stellarium Web](https://stellarium-web.org/) at closest approach. A fast-moving star may have shifted since the photograph in the [Aladin finding chart](https://aladin.cds.unistra.fr/AladinLite/v2-doc/tutorials/interactive-finding-chart/), so check the plate epoch before identifying it.
+
+## Stellar uncertainties in a project
+
+One stellar position enters all the station predictions. To estimate its contribution to the uncertainty of a duration, look up the two endpoints of the dark interval in the station's `prediction.stations` entry. The pairs in `stellar_contact_modes_s` follow the same order as `dark`. Each available endpoint has five signed responses in seconds to the same five catalogue perturbations.
+
+For one contact, take the square root of the sum of the five squared responses. For a duration, subtract the disappearance responses from the reappearance responses component by component **before** squaring and summing. The square root gives the formal standard deviation in seconds due to the stellar solution alone. The same subtraction works between contacts at different stations in the same prediction. A missing response leaves that estimate unavailable. [Why the responses are correlated](graze_geometry.md#uncertainty-on-the-stellar-cut)
+
+To trace the inputs, read `star.astrometry_errors` in catalogue order. The first three entries are eastward position (right ascension scaled by the cosine of declination), declination and parallax in milliarcseconds. The last two are eastward and northward proper motion in milliarcseconds per year. The ten entries of `star.astrometry_correlations` give the upper triangle of the correlation matrix above the diagonal, row by row.
