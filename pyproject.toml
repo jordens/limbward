@@ -1,6 +1,6 @@
 [project]
 name = "limbward"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lunar grazing occultation station planner"
 readme = "README.md"
 license = "BSD-2-Clause"
