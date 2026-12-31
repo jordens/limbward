@@ -60,7 +60,7 @@ def compare(scan, site, centre, observed, kinds):
     )
     print("Pairs within 1 s", len(pairs), "of", len(observed))
     if residual:
-        print("Mean absolute O−C (s)", np.mean(np.abs(residual)))
+        print("Mean absolute O-C (s)", np.mean(np.abs(residual)))
     print(
         "Mean absolute clearance at all reported contacts (m)", np.mean(abs(clearance))
     )
@@ -94,11 +94,11 @@ def south_leigh():
             replay = times[[pairs[i] for i in shared]]
             print("Shared contacts", len(shared))
             print(
-                "GRAZPREP mean absolute O−C (s)",
+                "GRAZPREP mean absolute O-C (s)",
                 np.mean(abs(observed[shared] - (forecast - epoch).sec)),
             )
             print(
-                "Limbward mean absolute O−C (s)",
+                "Limbward mean absolute O-C (s)",
                 np.mean(abs(observed[shared] - replay)),
             )
 

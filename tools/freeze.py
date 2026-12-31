@@ -22,6 +22,8 @@ run(
         "--collect-data=limbward",
         f"--add-data={stamp}:limbward",
         "--collect-all=rasterio",
+        # Rasterio uses attributes that attr imports lazily, including validators.
+        "--collect-submodules=attr",
         "--hidden-import=matplotlib.backends.backend_svg",
         "--recursive-copy-metadata=limbward",
         f"--add-data={root / 'events/berlin.project.json'}:events",
