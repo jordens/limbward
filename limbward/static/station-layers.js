@@ -113,7 +113,6 @@ function addStationLayers(map, { roads, landmarks, missing_landmarks, event }) {
     offerImagery(map, layers, osm, {
       event,
       status,
-      onlyChoice: !roads && !hasLandmarks,
     });
     map.on("baselayerchange", () => {
       status.textContent = "";

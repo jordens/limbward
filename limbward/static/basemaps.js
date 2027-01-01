@@ -59,7 +59,18 @@ const aerialCoverage = [
   },
 ];
 
-function offerImagery(map, layers, streets, { event, status, onlyChoice }) {
+function offerImagery(map, layers, streets, { event, status }) {
+  const world = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    {
+      maxNativeZoom: 19,
+      maxZoom: 22,
+      referrerPolicy: "strict-origin",
+      attribution:
+        '<a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9">Esri</a>, Vantor, Earthstar Geographics and the GIS User Community',
+    },
+  );
+  layers.addBaseLayer(world, "Esri World Imagery");
   const preferred = event?.scouting?.aerial ?? event?.aerial;
   let active = null,
     layer;
@@ -79,7 +90,6 @@ function offerImagery(map, layers, streets, { event, status, onlyChoice }) {
     active = source;
     layer = source && aerialLayer({ aerial: source }, status);
     if (layer) layers.addBaseLayer(layer, "Aerial imagery");
-    if (onlyChoice) layers.getContainer().hidden = !layer;
   }
   map.on("moveend", refresh).whenReady(refresh);
 }
